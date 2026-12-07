@@ -146,10 +146,10 @@ struct EyeBreakView: View {
 
             ZStack {
                 Color.black.opacity(0.6)
-                VStack(spacing: 24) {
+                VStack(spacing: 28) {
                     ZStack {
                         Circle()
-                            .stroke(.white.opacity(0.15), lineWidth: 8)
+                            .stroke(.white.opacity(0.18), lineWidth: 8)
                         Circle()
                             .trim(from: 0, to: progress)
                             .stroke(
@@ -158,22 +158,22 @@ struct EyeBreakView: View {
                             )
                             .rotationEffect(.degrees(-90))
                         Text(CountdownFormatter.string(from: remaining))
-                            .font(.system(size: 38, weight: .light, design: .rounded))
+                            .font(.system(size: 36, weight: .light, design: .rounded))
                             .monospacedDigit()
                     }
                     .frame(width: 150, height: 150)
 
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         Text("Look 20 feet away")
-                            .font(.system(size: 32, weight: .medium, design: .rounded))
+                            .font(.system(size: 30, weight: .medium, design: .rounded))
                         Text("Rest your eyes for \(Int(duration)) seconds")
-                            .font(.title3)
+                            .font(.system(size: 15))
                             .foregroundStyle(.white.opacity(0.7))
                     }
 
                     Text("Press Esc or click to dismiss")
-                        .font(.callout)
-                        .foregroundStyle(.white.opacity(0.45))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.5))
                 }
                 .foregroundStyle(.white)
             }

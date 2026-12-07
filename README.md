@@ -40,11 +40,12 @@ The menu bar shows the icon of the next running timer to expire and a countdown 
 Click the menu bar item to open the popover:
 
 - The app opens paused; nothing starts on launch or login.
-- **Start all** starts every enabled timer from its configured interval. **Custom…** opens a small sheet with one-off Eye, Water, and Focus minutes (1–600) for this run only; those values are not saved.
+- **Start all** starts every enabled timer from its saved interval. Custom one-off durations live in Settings → Session.
 - Each row has its own start/pause button and a skip button, so a timer can be started on its own.
 - The eye row also has **Break now**, which shows the overlay immediately.
 - **Pause all** stops every timer and freezes the menu bar countdown.
 - **Snooze 10m** pushes every enabled timer back by 10 minutes.
+- The reset button restores every enabled timer to its full interval without changing whether it is running or paused.
 - While the popover is open, **Settings** opens with ⌘, and **Quit** with ⌘Q.
 
 Once started, eye and water reminders keep repeating their interval automatically. Pomodoro moves to the next phase on its own only when **Auto-start next phase** is enabled; otherwise each next phase is loaded paused.
@@ -69,6 +70,8 @@ Settings are stored in `UserDefaults` (bundle identifier `com.mcvoid.rvmp`).
 | Launch at login | off |
 
 The full-screen overlay is a borderless, transparent window at screen-saver level on the display under the mouse. It shows “Look 20 feet away” with a shrinking 20 second ring. Press Esc or click anywhere to dismiss it; otherwise it fades out on its own.
+
+The **Start all with custom durations…** action at the bottom of Settings starts every enabled timer with one-off Eye, Water, and Focus durations (1–600) for this run only; it does not save anything.
 
 ## Architecture
 

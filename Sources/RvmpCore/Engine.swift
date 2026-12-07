@@ -152,6 +152,16 @@ public struct HabitEngine: Sendable {
         }
     }
 
+    public mutating func reset(_ habit: Habit) {
+        update(habit) { $0.remaining = $0.interval }
+    }
+
+    public mutating func resetAll() {
+        for habit in Habit.allCases where state(for: habit).enabled {
+            reset(habit)
+        }
+    }
+
     public mutating func skip(_ habit: Habit) {
         switch habit {
         case .eye:

@@ -123,6 +123,10 @@ final class AppState {
         mutate { $0.snoozeAll() }
     }
 
+    func resetAll() {
+        mutate { $0.resetAll() }
+    }
+
     func breakNow() {
         var engine = self.engine
         guard let event = engine.fire(.eye) else { return }

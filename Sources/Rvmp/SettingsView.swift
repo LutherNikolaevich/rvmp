@@ -20,6 +20,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.notificationSound) private var notificationSound = true
     @AppStorage(AppSettings.Key.showCountdown) private var showCountdown = true
 
+    @State private var showCustomStart = false
+
     var body: some View {
         Form {
             Section("Eye break") {
@@ -30,23 +32,18 @@ struct SettingsView: View {
                     in: 1...120
                 )
                 .disabled(!eyeEnabled)
+                .help("1-120 min")
                 Toggle("Full-screen break overlay", isOn: $eyeOverlayEnabled)
                     .disabled(!eyeEnabled)
             }
 
             Section("Water") {
                 Toggle("Enabled", isOn: $waterEnabled)
-                HStack {
-                    Text("Remind every")
-                    Spacer()
-                    Picker("Remind every", selection: waterPreset) {
-                        Text("30 min").tag(30.0)
-                        Text("45 min").tag(45.0)
-                        Text("60 min").tag(60.0)
-                        Text("Custom").tag(0.0)
-                    }
-                    .labelsHidden()
-                    .frame(width: 120)
+                Picker("Remind every", selection: waterPreset) {
+                    Text("30 min").tag(30.0)
+                    Text("45 min").tag(45.0)
+                    Text("60 min").tag(60.0)
+                    Text("Custom").tag(0.0)
                 }
                 .disabled(!waterEnabled)
 
@@ -57,6 +54,7 @@ struct SettingsView: View {
                         in: 5...240
                     )
                     .disabled(!waterEnabled)
+                    .help("5-240 min")
                 }
             }
 
@@ -67,16 +65,19 @@ struct SettingsView: View {
                     value: $focusMinutes,
                     in: 1...120
                 )
+                .help("1-120 min")
                 Stepper(
                     "Short break: \(Int(shortBreakMinutes)) min",
                     value: $shortBreakMinutes,
                     in: 1...60
                 )
+                .help("1-60 min")
                 Stepper(
                     "Long break: \(Int(longBreakMinutes)) min",
                     value: $longBreakMinutes,
                     in: 1...120
                 )
+                .help("1-120 min")
                 Stepper(
                     "Long break every \(longBreakEvery) focus sessions",
                     value: $longBreakEvery,
@@ -106,9 +107,21 @@ struct SettingsView: View {
                         .foregroundStyle(.red)
                 }
             }
+
+            Section("Session") {
+                Button("Start all with custom durations…") {
+                    showCustomStart = true
+                }
+                Text("Applies to this run only. Your saved intervals are not changed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 430, height: 600)
+        .frame(width: 430, height: 660)
+        .sheet(isPresented: $showCustomStart) {
+            CustomStartSheet(state: state)
+        }
         .onAppear {
             state.refreshLaunchAtLogin()
         }
@@ -132,5 +145,73 @@ struct SettingsView: View {
                 }
             }
         )
+    }
+}
+
+struct CustomStartSheet: View {
+    let state: AppState
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var eyeMinutes = 20
+    @State private var waterMinutes = 45
+    @State private var focusMinutes = 25
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Start all with custom durations")
+                .font(.headline)
+
+            VStack(alignment: .leading, spacing: 10) {
+                field("Eye break", value: $eyeMinutes)
+                field("Water", value: $waterMinutes)
+                field("Focus", value: $focusMinutes)
+            }
+
+            HStack {
+                Spacer(minLength: 0)
+                Button("Cancel") {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                Button("Start all") {
+                    state.startAll(customMinutes: [
+                        .eye: Double(clamped(eyeMinutes)),
+                        .water: Double(clamped(waterMinutes)),
+                        .pomodoro: Double(clamped(focusMinutes))
+                    ])
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 280)
+        .onAppear {
+            eyeMinutes = Self.minutes(state.settings.eyeMinutes)
+            waterMinutes = Self.minutes(state.settings.waterMinutes)
+            focusMinutes = Self.minutes(state.settings.focusMinutes)
+        }
+    }
+
+    private func field(_ title: String, value: Binding<Int>) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .frame(width: 78, alignment: .leading)
+            TextField("", value: value, format: .number)
+                .frame(width: 52)
+                .multilineTextAlignment(.trailing)
+            Stepper("", value: value, in: 1...600)
+                .labelsHidden()
+            Text("min")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func clamped(_ value: Int) -> Int {
+        min(max(value, 1), 600)
+    }
+
+    private static func minutes(_ value: Double) -> Int {
+        min(max(Int(value.rounded()), 1), 600)
     }
 }
