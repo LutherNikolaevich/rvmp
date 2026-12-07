@@ -12,11 +12,15 @@ public struct HabitEngine: Sendable {
     private var lastTick: Date
     private var systemPausedHabits: Set<Habit>
 
-    public init(config: EngineConfig = EngineConfig(), now: Date = Date()) {
+    public init(
+        config: EngineConfig = EngineConfig(),
+        now: Date = Date(),
+        autostart: Bool = true
+    ) {
         self.config = config
-        self.eye = TimerState(interval: config.eyeInterval)
-        self.water = TimerState(interval: config.waterInterval)
-        self.pomodoro = TimerState(interval: config.focusLength)
+        self.eye = TimerState(isRunning: autostart, interval: config.eyeInterval)
+        self.water = TimerState(isRunning: autostart, interval: config.waterInterval)
+        self.pomodoro = TimerState(isRunning: autostart, interval: config.focusLength)
         self.pomodoroPhase = .focus
         self.completedFocusSessions = 0
         self.isSystemPaused = false
@@ -102,16 +106,37 @@ public struct HabitEngine: Sendable {
         }
     }
 
+    public mutating func startAll(customMinutes: [Habit: TimeInterval] = [:]) {
+        if eye.enabled {
+            eye.interval = duration(customMinutes[.eye], fallback: config.eyeInterval)
+            eye.remaining = eye.interval
+            eye.isRunning = true
+        }
+        if water.enabled {
+            water.interval = duration(customMinutes[.water], fallback: config.waterInterval)
+            water.remaining = water.interval
+            water.isRunning = true
+        }
+        if pomodoro.enabled {
+            if let minutes = customMinutes[.pomodoro] {
+                pomodoroPhase = .focus
+                pomodoro.interval = duration(minutes, fallback: config.focusLength)
+            } else {
+                pomodoro.interval = config.duration(for: pomodoroPhase)
+            }
+            pomodoro.remaining = pomodoro.interval
+            pomodoro.isRunning = true
+        }
+    }
+
     public mutating func setEnabled(_ enabled: Bool, for habit: Habit) {
         guard state(for: habit).enabled != enabled else { return }
         update(habit) { timer in
             timer.enabled = enabled
             if enabled {
                 timer.remaining = timer.interval
-                timer.isRunning = true
-            } else {
-                timer.isRunning = false
             }
+            timer.isRunning = false
         }
     }
 
@@ -262,6 +287,11 @@ public struct HabitEngine: Sendable {
         case .pomodoro:
             change(&pomodoro)
         }
+    }
+
+    private func duration(_ minutes: TimeInterval?, fallback: TimeInterval) -> TimeInterval {
+        guard let minutes else { return fallback }
+        return max(1, minutes) * 60
     }
 
     private func resize(

@@ -26,7 +26,7 @@ public struct TimerState: Equatable, Sendable {
 
     public init(
         enabled: Bool = true,
-        isRunning: Bool = true,
+        isRunning: Bool = false,
         interval: TimeInterval,
         remaining: TimeInterval? = nil
     ) {

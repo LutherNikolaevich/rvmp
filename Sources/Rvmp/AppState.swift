@@ -25,7 +25,7 @@ final class AppState {
     init() {
         let settings = AppSettings()
         self.settings = settings
-        self.engine = HabitEngine(config: settings.engineConfig)
+        self.engine = HabitEngine(config: settings.engineConfig, autostart: false)
         refreshLaunchAtLogin()
         applyEnabledState()
         notifications.configure()
@@ -35,7 +35,7 @@ final class AppState {
     }
 
     var nextDueHabit: Habit? {
-        engine.nextDue
+        engine.hasRunningTimers ? engine.nextDue : nil
     }
 
     var anyRunning: Bool {
@@ -84,19 +84,19 @@ final class AppState {
         var text: String
         switch habit {
         case .eye:
-            text = "Every \(minutesText(settings.eyeMinutes)) · 20 s break"
+            text = "Every \(minutesText(timer.interval / 60)) · 20 s break"
         case .water:
-            text = "Every \(minutesText(settings.waterMinutes))"
+            text = "Every \(minutesText(timer.interval / 60))"
         case .pomodoro:
             let every = max(1, settings.longBreakEvery)
             switch engine.pomodoroPhase {
             case .focus:
                 let session = engine.completedFocusSessions % every + 1
-                text = "Focus \(minutesText(settings.focusMinutes)) · session \(session) of \(every)"
+                text = "Focus \(minutesText(timer.interval / 60)) · session \(session) of \(every)"
             case .shortBreak:
-                text = "Short break \(minutesText(settings.shortBreakMinutes))"
+                text = "Short break \(minutesText(timer.interval / 60))"
             case .longBreak:
-                text = "Long break \(minutesText(settings.longBreakMinutes))"
+                text = "Long break \(minutesText(timer.interval / 60))"
             }
         }
 
@@ -111,12 +111,12 @@ final class AppState {
         mutate { $0.skip(habit) }
     }
 
-    func toggleAll() {
-        if anyRunning {
-            mutate { $0.pauseAll() }
-        } else {
-            mutate { $0.resumeAll() }
-        }
+    func startAll(customMinutes: [Habit: TimeInterval] = [:]) {
+        mutate { $0.startAll(customMinutes: customMinutes) }
+    }
+
+    func pauseAll() {
+        mutate { $0.pauseAll() }
     }
 
     func snoozeAll() {

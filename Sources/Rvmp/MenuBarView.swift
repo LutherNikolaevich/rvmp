@@ -37,6 +37,7 @@ struct MenuBarView: View {
     let state: AppState
 
     @Environment(\.openSettings) private var openSettings
+    @State private var showCustomStart = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -50,15 +51,26 @@ struct MenuBarView: View {
 
             Divider()
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
-                    state.toggleAll()
+                    if state.anyRunning {
+                        state.pauseAll()
+                    } else {
+                        state.startAll()
+                    }
                 } label: {
                     Label(
-                        state.anyRunning ? "Pause all" : "Resume all",
+                        state.anyRunning ? "Pause all" : "Start all",
                         systemImage: state.anyRunning ? "pause.fill" : "play.fill"
                     )
                 }
+
+                Button {
+                    showCustomStart = true
+                } label: {
+                    Label("Custom…", systemImage: "slider.horizontal.3")
+                }
+                .help("Start all with custom durations")
 
                 Spacer(minLength: 0)
 
@@ -93,6 +105,9 @@ struct MenuBarView: View {
         }
         .frame(width: 330)
         .padding(.vertical, 4)
+        .sheet(isPresented: $showCustomStart) {
+            CustomStartSheet(state: state)
+        }
     }
 }
 
@@ -169,5 +184,73 @@ private struct HabitRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+}
+
+private struct CustomStartSheet: View {
+    let state: AppState
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var eyeMinutes = 20
+    @State private var waterMinutes = 45
+    @State private var focusMinutes = 25
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Start all with custom durations")
+                .font(.headline)
+
+            VStack(alignment: .leading, spacing: 10) {
+                field("Eye break", value: $eyeMinutes)
+                field("Water", value: $waterMinutes)
+                field("Focus", value: $focusMinutes)
+            }
+
+            HStack {
+                Spacer(minLength: 0)
+                Button("Cancel") {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                Button("Start all") {
+                    state.startAll(customMinutes: [
+                        .eye: Double(clamped(eyeMinutes)),
+                        .water: Double(clamped(waterMinutes)),
+                        .pomodoro: Double(clamped(focusMinutes))
+                    ])
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 280)
+        .onAppear {
+            eyeMinutes = Self.minutes(state.settings.eyeMinutes)
+            waterMinutes = Self.minutes(state.settings.waterMinutes)
+            focusMinutes = Self.minutes(state.settings.focusMinutes)
+        }
+    }
+
+    private func field(_ title: String, value: Binding<Int>) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .frame(width: 78, alignment: .leading)
+            TextField("", value: value, format: .number)
+                .frame(width: 52)
+                .multilineTextAlignment(.trailing)
+            Stepper("", value: value, in: 1...600)
+                .labelsHidden()
+            Text("min")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func clamped(_ value: Int) -> Int {
+        min(max(value, 1), 600)
+    }
+
+    private static func minutes(_ value: Double) -> Int {
+        min(max(Int(value.rounded()), 1), 600)
     }
 }
