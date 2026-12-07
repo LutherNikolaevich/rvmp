@@ -1,0 +1,314 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import Observation
+import RvmpCore
+
+@MainActor
+@Observable
+final class AppState {
+    private(set) var engine: HabitEngine
+    private(set) var settings: AppSettings
+    private(set) var launchAtLoginEnabled: Bool = false
+    private(set) var launchAtLoginNote: String?
+    private(set) var launchAtLoginError: String?
+
+    let notifications = NotificationManager()
+    let eyeOverlay = EyeBreakOverlayController()
+
+    private let loginItem = LaunchAtLogin()
+    private var ticker: Timer?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var defaultsObserver: NSObjectProtocol?
+
+    init() {
+        let settings = AppSettings()
+        self.settings = settings
+        self.engine = HabitEngine(config: settings.engineConfig)
+        refreshLaunchAtLogin()
+        applyEnabledState()
+        notifications.configure()
+        startTicker()
+        observeSystem()
+        notifications.requestAuthorizationIfNeeded()
+    }
+
+    var nextDueHabit: Habit? {
+        engine.nextDue
+    }
+
+    var anyRunning: Bool {
+        engine.hasRunningTimers
+    }
+
+    var anyEnabled: Bool {
+        engine.hasEnabledTimers
+    }
+
+    func timerState(_ habit: Habit) -> TimerState {
+        engine.state(for: habit)
+    }
+
+    func title(for habit: Habit) -> String {
+        switch habit {
+        case .eye:
+            return "Eye break"
+        case .water:
+            return "Water"
+        case .pomodoro:
+            return "Pomodoro"
+        }
+    }
+
+    func symbol(for habit: Habit) -> String {
+        switch habit {
+        case .eye:
+            return "eye"
+        case .water:
+            return "drop.fill"
+        case .pomodoro:
+            switch engine.pomodoroPhase {
+            case .focus:
+                return "timer"
+            case .shortBreak, .longBreak:
+                return "cup.and.saucer.fill"
+            }
+        }
+    }
+
+    func subtitle(for habit: Habit) -> String {
+        let timer = engine.state(for: habit)
+        guard timer.enabled else { return "Disabled" }
+
+        var text: String
+        switch habit {
+        case .eye:
+            text = "Every \(minutesText(settings.eyeMinutes)) · 20 s break"
+        case .water:
+            text = "Every \(minutesText(settings.waterMinutes))"
+        case .pomodoro:
+            let every = max(1, settings.longBreakEvery)
+            switch engine.pomodoroPhase {
+            case .focus:
+                let session = engine.completedFocusSessions % every + 1
+                text = "Focus \(minutesText(settings.focusMinutes)) · session \(session) of \(every)"
+            case .shortBreak:
+                text = "Short break \(minutesText(settings.shortBreakMinutes))"
+            case .longBreak:
+                text = "Long break \(minutesText(settings.longBreakMinutes))"
+            }
+        }
+
+        return timer.isRunning ? text : "Paused · \(text)"
+    }
+
+    func toggle(_ habit: Habit) {
+        mutate { $0.toggle(habit) }
+    }
+
+    func skip(_ habit: Habit) {
+        mutate { $0.skip(habit) }
+    }
+
+    func toggleAll() {
+        if anyRunning {
+            mutate { $0.pauseAll() }
+        } else {
+            mutate { $0.resumeAll() }
+        }
+    }
+
+    func snoozeAll() {
+        mutate { $0.snoozeAll() }
+    }
+
+    func breakNow() {
+        var engine = self.engine
+        guard let event = engine.fire(.eye) else { return }
+        self.engine = engine
+        handle(event, forceOverlay: true)
+    }
+
+    func reloadSettings() {
+        let updated = AppSettings()
+        guard updated != settings else { return }
+        settings = updated
+        mutate {
+            $0.apply(updated.engineConfig)
+            $0.setEnabled(updated.eyeEnabled, for: .eye)
+            $0.setEnabled(updated.waterEnabled, for: .water)
+            $0.setEnabled(updated.pomodoroEnabled, for: .pomodoro)
+        }
+    }
+
+    func refreshLaunchAtLogin() {
+        launchAtLoginEnabled = loginItem.isEnabled
+        launchAtLoginNote = loginItem.statusNote
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try loginItem.set(enabled)
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginError = error.localizedDescription
+        }
+        refreshLaunchAtLogin()
+    }
+
+    private func applyEnabledState() {
+        mutate {
+            $0.setEnabled(settings.eyeEnabled, for: .eye)
+            $0.setEnabled(settings.waterEnabled, for: .water)
+            $0.setEnabled(settings.pomodoroEnabled, for: .pomodoro)
+        }
+    }
+
+    private func startTicker() {
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.tick()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
+    }
+
+    private func observeSystem() {
+        let center = NSWorkspace.shared.notificationCenter
+        let pauseNames: [Notification.Name] = [
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification,
+            NSWorkspace.sessionDidResignActiveNotification
+        ]
+        let resumeNames: [Notification.Name] = [
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification,
+            NSWorkspace.sessionDidBecomeActiveNotification
+        ]
+
+        for name in pauseNames {
+            let token = center.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.mutate { $0.pauseForSystem(now: Date()) }
+                }
+            }
+            workspaceObservers.append(token)
+        }
+
+        for name in resumeNames {
+            let token = center.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.resumeAfterSystemIfUnlocked()
+                }
+            }
+            workspaceObservers.append(token)
+        }
+
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.reloadSettings()
+            }
+        }
+    }
+
+    private func resumeAfterSystemIfUnlocked() {
+        guard !Self.screenIsLocked() else { return }
+        mutate { $0.resumeAfterSystem(now: Date()) }
+    }
+
+    private func tick() {
+        let now = Date()
+        if Self.screenIsLocked() {
+            if !engine.isSystemPaused {
+                mutate { $0.pauseForSystem(now: now) }
+            }
+        } else if engine.isSystemPaused {
+            mutate { $0.resumeAfterSystem(now: now) }
+        }
+
+        var engine = self.engine
+        let events = engine.tick(now: now)
+        self.engine = engine
+
+        for event in events {
+            handle(event)
+        }
+    }
+
+    private func handle(_ event: HabitEvent, forceOverlay: Bool = false) {
+        let sound = settings.notificationSound
+        switch event {
+        case .eyeDue:
+            notifications.notify(
+                title: "Eye break",
+                body: "Look 20 feet away for 20 seconds.",
+                sound: sound
+            )
+            if forceOverlay || settings.eyeOverlayEnabled {
+                eyeOverlay.show(duration: 20)
+            }
+
+        case .waterDue:
+            notifications.notify(
+                title: "Sip some water",
+                body: "Take a moment and drink some water.",
+                sound: sound
+            )
+
+        case .pomodoroPhaseEnded(let phase):
+            if phase == .focus {
+                if engine.pomodoroPhase == .longBreak {
+                    notifications.notify(
+                        title: "Long break",
+                        body: "Four focus sessions done. Rest for \(Int(settings.longBreakMinutes)) minutes.",
+                        sound: sound
+                    )
+                } else {
+                    notifications.notify(
+                        title: "Focus complete",
+                        body: "Take a \(Int(settings.shortBreakMinutes)) minute break.",
+                        sound: sound
+                    )
+                }
+            } else {
+                notifications.notify(
+                    title: "Break over",
+                    body: settings.autoStartNextPhase
+                        ? "Focus starts now."
+                        : "Your next focus session is ready.",
+                    sound: sound
+                )
+            }
+        }
+    }
+
+    private func mutate(_ change: (inout HabitEngine) -> Void) {
+        var copy = engine
+        change(&copy)
+        engine = copy
+    }
+
+    private func minutesText(_ minutes: Double) -> String {
+        "\(Int(minutes.rounded())) min"
+    }
+
+    private static func screenIsLocked() -> Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+            return false
+        }
+        return session["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
+}

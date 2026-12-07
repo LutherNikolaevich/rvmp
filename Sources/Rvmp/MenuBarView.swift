@@ -1,0 +1,173 @@
+import AppKit
+import RvmpCore
+import SwiftUI
+
+extension Habit {
+    var tint: Color {
+        switch self {
+        case .eye:
+            return .teal
+        case .water:
+            return .blue
+        case .pomodoro:
+            return .orange
+        }
+    }
+}
+
+struct MenuBarLabel: View {
+    let state: AppState
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let habit = state.nextDueHabit {
+                Image(systemName: state.symbol(for: habit))
+                if state.settings.showCountdown {
+                    Text(CountdownFormatter.string(from: state.timerState(habit).remaining))
+                        .monospacedDigit()
+                }
+            } else {
+                Image(systemName: "hourglass")
+            }
+        }
+    }
+}
+
+struct MenuBarView: View {
+    let state: AppState
+
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Habit.allCases, id: \.self) { habit in
+                HabitRow(state: state, habit: habit)
+                if habit != Habit.allCases.last {
+                    Divider()
+                        .padding(.leading, 44)
+                }
+            }
+
+            Divider()
+
+            HStack(spacing: 10) {
+                Button {
+                    state.toggleAll()
+                } label: {
+                    Label(
+                        state.anyRunning ? "Pause all" : "Resume all",
+                        systemImage: state.anyRunning ? "pause.fill" : "play.fill"
+                    )
+                }
+
+                Spacer(minLength: 0)
+
+                Button {
+                    state.snoozeAll()
+                } label: {
+                    Label("Snooze 10m", systemImage: "clock.arrow.circlepath")
+                }
+
+                Button {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .keyboardShortcut(",", modifiers: .command)
+                .help("Settings (⌘,)")
+
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    Image(systemName: "power")
+                }
+                .keyboardShortcut("q", modifiers: .command)
+                .help("Quit (⌘Q)")
+            }
+            .font(.system(size: 12))
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .frame(width: 330)
+        .padding(.vertical, 4)
+    }
+}
+
+private struct HabitRow: View {
+    let state: AppState
+    let habit: Habit
+
+    private var timer: TimerState {
+        state.timerState(habit)
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: state.symbol(for: habit))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(timer.enabled ? habit.tint : Color.secondary)
+                .frame(width: 22)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(state.title(for: habit))
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer(minLength: 0)
+                    Text(timer.enabled ? CountdownFormatter.string(from: timer.remaining) : "Off")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(timer.enabled ? Color.primary : Color.secondary)
+                }
+
+                Text(state.subtitle(for: habit))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                ProgressView(value: timer.progress)
+                    .progressViewStyle(.linear)
+                    .tint(habit.tint)
+                    .frame(height: 3)
+                    .scaleEffect(x: 1, y: 0.7, anchor: .center)
+                    .opacity(timer.enabled ? (timer.isRunning ? 1 : 0.5) : 0.25)
+            }
+
+            HStack(spacing: 4) {
+                Button {
+                    state.toggle(habit)
+                } label: {
+                    Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
+                }
+                .help(timer.isRunning ? "Pause" : "Start")
+                .disabled(!timer.enabled)
+
+                Button {
+                    state.skip(habit)
+                } label: {
+                    Image(systemName: "forward.end.fill")
+                }
+                .help("Skip")
+                .disabled(!timer.enabled)
+
+                if habit == .eye {
+                    Button {
+                        state.breakNow()
+                    } label: {
+                        Image(systemName: "eye.fill")
+                    }
+                    .help("Break now")
+                    .disabled(!timer.enabled)
+                }
+            }
+            .font(.system(size: 11))
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .frame(width: habit == .eye ? 66 : 44, alignment: .trailing)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
