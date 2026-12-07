@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor
 final class EyeBreakOverlayController {
     private var window: NSWindow?
+    private var closingWindow: NSWindow?
+    private var previousApp: NSRunningApplication?
     private var monitor: Any?
     private var autoDismiss: Task<Void, Never>?
     private var closeTask: Task<Void, Never>?
@@ -12,6 +14,7 @@ final class EyeBreakOverlayController {
     func show(duration: TimeInterval) {
         closeImmediately()
         guard let screen = activeScreen() else { return }
+        previousApp = NSWorkspace.shared.frontmostApplication
 
         let window = BreakOverlayWindow(
             contentRect: screen.frame,
@@ -64,9 +67,11 @@ final class EyeBreakOverlayController {
     func dismiss() {
         guard let window else { return }
         self.window = nil
+        closingWindow = window
         removeMonitor()
         autoDismiss?.cancel()
         autoDismiss = nil
+        restorePreviousApp()
 
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.35
@@ -79,8 +84,19 @@ final class EyeBreakOverlayController {
             guard !Task.isCancelled else { return }
             window.orderOut(nil)
             window.close()
+            if self?.closingWindow === window {
+                self?.closingWindow = nil
+            }
             self?.closeTask = nil
         }
+    }
+
+    private func restorePreviousApp() {
+        defer { previousApp = nil }
+        guard let previousApp,
+              previousApp.bundleIdentifier != Bundle.main.bundleIdentifier
+        else { return }
+        _ = previousApp.activate(from: .current, options: [])
     }
 
     private func closeImmediately() {
@@ -89,10 +105,13 @@ final class EyeBreakOverlayController {
         autoDismiss = nil
         closeTask?.cancel()
         closeTask = nil
-        guard let window else { return }
-        self.window = nil
-        window.orderOut(nil)
-        window.close()
+        previousApp = nil
+        for candidate in [window, closingWindow].compactMap({ $0 }) {
+            candidate.orderOut(nil)
+            candidate.close()
+        }
+        window = nil
+        closingWindow = nil
     }
 
     private func removeMonitor() {

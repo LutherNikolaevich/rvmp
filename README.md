@@ -35,7 +35,7 @@ The app is an accessory (`LSUIElement`), so it has no Dock icon and no main wind
 
 ## Using the app
 
-The menu bar shows the icon of the next timer to expire and a countdown such as `07:12`. Disable the countdown in Settings if you prefer just the icon.
+The menu bar shows the icon of the next running timer to expire and a countdown such as `07:12`. Paused timers only drive the icon when nothing is running. Disable the countdown in Settings if you prefer just the icon.
 
 Click the menu bar item to open the popover:
 
@@ -43,7 +43,7 @@ Click the menu bar item to open the popover:
 - The eye row also has **Break now**, which shows the overlay immediately.
 - **Pause all** stops every timer and freezes the menu bar countdown. **Resume all** starts every enabled timer again.
 - **Snooze 10m** pushes every enabled timer back by 10 minutes.
-- **Settings** opens with ⌘, and **Quit** with ⌘Q.
+- While the popover is open, **Settings** opens with ⌘, and **Quit** with ⌘Q.
 
 Skipping an eye or water timer restarts its interval. Skipping a pomodoro phase moves immediately to the next phase without counting the skipped focus session.
 
@@ -69,7 +69,7 @@ The full-screen overlay is a borderless, transparent window at screen-saver leve
 ## Architecture
 
 - `Sources/RvmpCore/` — pure Foundation logic with no AppKit or SwiftUI. `Models.swift` holds the habits, pomodoro phases, events, timer state, configuration, and countdown formatting. `Engine.swift` is a value-type state machine: it receives absolute dates through `tick(now:)` and returns due events. It advances at most 5 seconds per call so sleep or suspend can never cause an event burst, and it never replays missed events. All timing behavior is unit tested without a UI.
-- `Sources/Rvmp/` — the app shell. `AppState` owns the engine, drives a one-second timer on the main run loop, listens for screen lock and sleep notifications, and translates events into notifications and the overlay. `MenuBarView` is the popover, `SettingsView` the settings form, `NotificationManager` wraps UserNotifications with the banner fallback, `EyeBreakOverlay` owns the AppKit overlay window, `LaunchAtLogin` wraps `SMAppService`, and `Settings` holds the `UserDefaults` model.
+- `Sources/Rvmp/` — the app shell. `AppState` owns the engine, drives a one-second timer on the main run loop, holds a user activity token so App Nap cannot throttle it, listens for screen lock and sleep notifications, and translates events into notifications and the overlay. `MenuBarView` is the popover, `SettingsView` the settings form, `NotificationManager` wraps UserNotifications with the banner fallback, `EyeBreakOverlay` owns the AppKit overlay window, `LaunchAtLogin` wraps `SMAppService`, and `Settings` holds the `UserDefaults` model.
 - `Tests/RvmpCoreTests/` — XCTest coverage for the engine and countdown formatter.
 
 The engine knows nothing about AppKit, notifications, or persistence, which keeps the scheduling rules deterministic and testable. The app layer is deliberately thin: one ticker, one event handler, and small adapters for the system services SwiftUI does not expose.
@@ -78,6 +78,6 @@ The pomodoro state machine is: focus → short break → focus … and after eve
 
 ## Notes
 
-- Timers use wall-clock dates, not a monotonic clock. A manual clock change is treated like elapsed time.
+- Timers use wall-clock dates, not a monotonic clock. A clock jump is clamped to a single tick of at most 5 seconds: timers never fire a burst, and a backward jump does not hand back time.
 - The app intentionally has no custom menu bar chrome; it uses the standard `MenuBarExtra` window style and a native grouped settings form.
 - The overlay is optional and off by default, because a full-screen interruption is not for everyone.

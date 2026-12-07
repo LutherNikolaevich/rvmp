@@ -34,7 +34,9 @@ public struct HabitEngine: Sendable {
 
     public var nextDue: Habit? {
         let enabled = Habit.allCases.filter { state(for: $0).enabled }
-        return enabled.min { state(for: $0).remaining < state(for: $1).remaining }
+        let running = enabled.filter { state(for: $0).isRunning }
+        let pool = running.isEmpty ? enabled : running
+        return pool.min { state(for: $0).remaining < state(for: $1).remaining }
     }
 
     public func state(for habit: Habit) -> TimerState {

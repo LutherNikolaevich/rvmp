@@ -16,10 +16,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: "didRequestNotifications") else { return }
-        defaults.set(true, forKey: "didRequestNotifications")
         Task {
-            _ = try? await UNUserNotificationCenter.current()
+            let granted = try? await UNUserNotificationCenter.current()
                 .requestAuthorization(options: [.alert, .sound])
+            if granted != nil {
+                defaults.set(true, forKey: "didRequestNotifications")
+            }
         }
     }
 
@@ -83,7 +85,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         )
         panel.alphaValue = 0
 
-        if let screen = NSScreen.main {
+        if let screen = activeScreen() {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(
                 NSPoint(x: frame.maxX - panel.frame.width - 16, y: frame.minY + 16)
@@ -111,6 +113,11 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         bannerPanel = nil
         panel.orderOut(nil)
         panel.close()
+    }
+
+    private func activeScreen() -> NSScreen? {
+        let location = NSEvent.mouseLocation
+        return NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main
     }
 }
 

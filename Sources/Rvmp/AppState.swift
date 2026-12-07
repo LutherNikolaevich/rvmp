@@ -18,6 +18,7 @@ final class AppState {
 
     private let loginItem = LaunchAtLogin()
     private var ticker: Timer?
+    private var activityToken: NSObjectProtocol?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var defaultsObserver: NSObjectProtocol?
 
@@ -165,6 +166,10 @@ final class AppState {
     }
 
     private func startTicker() {
+        activityToken = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "Habit timer tick"
+        )
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.tick()
@@ -273,13 +278,17 @@ final class AppState {
                 if engine.pomodoroPhase == .longBreak {
                     notifications.notify(
                         title: "Long break",
-                        body: "Four focus sessions done. Rest for \(Int(settings.longBreakMinutes)) minutes.",
+                        body: settings.autoStartNextPhase
+                            ? "Four focus sessions done. Rest for \(Int(settings.longBreakMinutes)) minutes."
+                            : "Four focus sessions done. Press play for a \(Int(settings.longBreakMinutes)) minute break.",
                         sound: sound
                     )
                 } else {
                     notifications.notify(
                         title: "Focus complete",
-                        body: "Take a \(Int(settings.shortBreakMinutes)) minute break.",
+                        body: settings.autoStartNextPhase
+                            ? "Take a \(Int(settings.shortBreakMinutes)) minute break."
+                            : "Press play for a \(Int(settings.shortBreakMinutes)) minute break.",
                         sound: sound
                     )
                 }
@@ -288,7 +297,7 @@ final class AppState {
                     title: "Break over",
                     body: settings.autoStartNextPhase
                         ? "Focus starts now."
-                        : "Your next focus session is ready.",
+                        : "Press play to start your next focus session.",
                     sound: sound
                 )
             }

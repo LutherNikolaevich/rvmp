@@ -427,6 +427,57 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(engine.hasEnabledTimers)
     }
 
+    func testNextDuePrefersRunningTimerOverPaused() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                eyeInterval: 30,
+                waterInterval: 10,
+                focusLength: 20
+            )
+        )
+        engine.pause(.water)
+
+        XCTAssertEqual(engine.nextDue, .pomodoro)
+
+        engine.pause(.pomodoro)
+        XCTAssertEqual(engine.nextDue, .eye)
+    }
+
+    func testNextDueFallsBackToPausedTimerWhenNothingRuns() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                eyeInterval: 30,
+                waterInterval: 10,
+                focusLength: 20
+            )
+        )
+        engine.pauseAll()
+
+        XCTAssertEqual(engine.nextDue, .water)
+    }
+
+    func testLongBreakEverySecondCompletedFocus() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                focusLength: 10,
+                shortBreakLength: 3,
+                longBreakLength: 7,
+                longBreakEvery: 2,
+                autoStartNextPhase: true
+            )
+        )
+        var now = start
+
+        _ = tick(&engine, &now, by: 10)
+        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
+        _ = tick(&engine, &now, by: 3)
+        XCTAssertEqual(engine.pomodoroPhase, .focus)
+
+        _ = tick(&engine, &now, by: 10)
+        XCTAssertEqual(engine.completedFocusSessions, 2)
+        XCTAssertEqual(engine.pomodoroPhase, .longBreak)
+    }
+
     func testFireEyeResetsAndReportsEvent() {
         var engine = makeEngine()
         var now = start
