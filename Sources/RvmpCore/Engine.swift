@@ -36,6 +36,14 @@ public struct HabitEngine: Sendable {
         Habit.allCases.contains { state(for: $0).enabled && state(for: $0).isRunning }
     }
 
+    public var nextFireDelay: TimeInterval? {
+        let running = Habit.allCases
+            .map { state(for: $0) }
+            .filter { $0.enabled && $0.isRunning }
+        guard let minRemaining = running.map(\.remaining).min() else { return nil }
+        return max(0, minRemaining)
+    }
+
     public var nextDue: Habit? {
         let enabled = Habit.allCases.filter { state(for: $0).enabled }
         let running = enabled.filter { state(for: $0).isRunning }
@@ -58,7 +66,20 @@ public struct HabitEngine: Sendable {
         let elapsed = max(0, min(now.timeIntervalSince(lastTick), 5))
         lastTick = now
         guard elapsed > 0 else { return [] }
+        return advanceAll(by: elapsed)
+    }
 
+    public mutating func advance(by elapsed: TimeInterval, now: Date) -> [HabitEvent] {
+        lastTick = now
+        guard elapsed > 0 else { return [] }
+        return advanceAll(by: elapsed)
+    }
+
+    public mutating func reanchor(now: Date) {
+        lastTick = now
+    }
+
+    private mutating func advanceAll(by elapsed: TimeInterval) -> [HabitEvent] {
         var events: [HabitEvent] = []
         if let event = advance(.eye, by: elapsed) {
             events.append(event)

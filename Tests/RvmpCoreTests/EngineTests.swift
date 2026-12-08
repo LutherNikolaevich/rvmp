@@ -678,6 +678,58 @@ final class EngineTests: XCTestCase {
 
         XCTAssertEqual(engine.eye.progress, 5.0 / (20 * 60), accuracy: 0.0001)
     }
+
+    func testAdvanceByAdvancesWithoutFiveSecondCapAndDoesNotBurst() {
+        var engine = makeEngine(
+            config: EngineConfig(eyeInterval: 100, waterInterval: 250, focusLength: 300)
+        )
+        let later = start.addingTimeInterval(100)
+
+        let events = engine.advance(by: 100, now: later)
+
+        XCTAssertEqual(events, [.eyeDue])
+        XCTAssertEqual(engine.eye.remaining, 100)
+        XCTAssertEqual(engine.water.remaining, 150)
+        XCTAssertEqual(engine.pomodoro.remaining, 200)
+    }
+
+    func testAdvanceByZeroOrNegativeDoesNothing() {
+        var engine = makeEngine()
+        let before = engine.eye.remaining
+
+        XCTAssertTrue(engine.advance(by: 0, now: start).isEmpty)
+        XCTAssertTrue(engine.advance(by: -10, now: start).isEmpty)
+        XCTAssertEqual(engine.eye.remaining, before)
+    }
+
+    func testReanchorPreventsFalseElapsedJumpOnNextTick() {
+        var engine = makeEngine(autostart: false)
+        engine.startAll()
+
+        let later = start.addingTimeInterval(600)
+        engine.reanchor(now: later)
+        let events = engine.tick(now: later.addingTimeInterval(1))
+
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertEqual(engine.eye.remaining, 20 * 60 - 1)
+    }
+
+    func testNextFireDelayReturnsShortestRunningRemainingOrNil() {
+        var engine = makeEngine(
+            config: EngineConfig(eyeInterval: 30, waterInterval: 10, focusLength: 20),
+            autostart: false
+        )
+        XCTAssertNil(engine.nextFireDelay)
+
+        engine.resume(.pomodoro)
+        XCTAssertEqual(engine.nextFireDelay, 20)
+
+        engine.resume(.water)
+        XCTAssertEqual(engine.nextFireDelay, 10)
+
+        engine.pauseAll()
+        XCTAssertNil(engine.nextFireDelay)
+    }
 }
 
 final class CountdownFormatterTests: XCTestCase {

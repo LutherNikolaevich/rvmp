@@ -139,7 +139,7 @@ struct EyeBreakView: View {
     @State private var start = Date()
 
     var body: some View {
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
             let elapsed = context.date.timeIntervalSince(start)
             let remaining = max(0, duration - elapsed)
             let progress = duration > 0 ? remaining / duration : 0
