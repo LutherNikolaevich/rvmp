@@ -81,6 +81,26 @@ public struct EngineConfig: Equatable, Sendable {
     }
 }
 
+public struct SystemPauseState: Equatable, Sendable {
+    public var isLocked: Bool
+    public var displayAsleep: Bool
+    public var systemAsleep: Bool
+
+    public init(
+        isLocked: Bool = false,
+        displayAsleep: Bool = false,
+        systemAsleep: Bool = false
+    ) {
+        self.isLocked = isLocked
+        self.displayAsleep = displayAsleep
+        self.systemAsleep = systemAsleep
+    }
+
+    public var shouldPause: Bool {
+        isLocked || displayAsleep || systemAsleep
+    }
+}
+
 public enum CountdownFormatter {
     public static func string(from seconds: TimeInterval) -> String {
         let total = max(0, Int(seconds.rounded(.up)))

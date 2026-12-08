@@ -373,6 +373,29 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(engine.water.isRunning)
     }
 
+    func testDisplaySleepPausesWhileSessionStaysUnlocked() {
+        var state = SystemPauseState(displayAsleep: true)
+
+        XCTAssertFalse(state.isLocked)
+        XCTAssertTrue(state.shouldPause)
+
+        state.displayAsleep = false
+        XCTAssertFalse(state.shouldPause)
+    }
+
+    func testPauseStateHoldsUntilEverySignalClears() {
+        var state = SystemPauseState(isLocked: true, displayAsleep: true, systemAsleep: true)
+
+        state.isLocked = false
+        XCTAssertTrue(state.shouldPause)
+
+        state.displayAsleep = false
+        XCTAssertTrue(state.shouldPause)
+
+        state.systemAsleep = false
+        XCTAssertFalse(state.shouldPause)
+    }
+
     func testDisabledTimerDoesNotAdvance() {
         var engine = makeEngine()
         var now = start

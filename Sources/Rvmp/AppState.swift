@@ -21,6 +21,7 @@ final class AppState {
     private var activityToken: NSObjectProtocol?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var defaultsObserver: NSObjectProtocol?
+    private var pauseState = SystemPauseState()
 
     init() {
         let settings = AppSettings()
@@ -203,6 +204,7 @@ final class AppState {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
+                    self?.markSuspended(name, true)
                     self?.mutate { $0.pauseForSystem(now: Date()) }
                 }
             }
@@ -216,6 +218,7 @@ final class AppState {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
+                    self?.markSuspended(name, false)
                     self?.resumeAfterSystemIfUnlocked()
                 }
             }
@@ -233,14 +236,27 @@ final class AppState {
         }
     }
 
+    private func markSuspended(_ name: Notification.Name, _ suspended: Bool) {
+        switch name {
+        case NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification:
+            pauseState.displayAsleep = suspended
+        case NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification:
+            pauseState.systemAsleep = suspended
+        default:
+            break
+        }
+    }
+
     private func resumeAfterSystemIfUnlocked() {
-        guard !Self.screenIsLocked() else { return }
+        pauseState.isLocked = Self.screenIsLocked()
+        guard !pauseState.shouldPause else { return }
         mutate { $0.resumeAfterSystem(now: Date()) }
     }
 
     private func tick() {
         let now = Date()
-        if Self.screenIsLocked() {
+        pauseState.isLocked = Self.screenIsLocked()
+        if pauseState.shouldPause {
             if !engine.isSystemPaused {
                 mutate { $0.pauseForSystem(now: now) }
             }
