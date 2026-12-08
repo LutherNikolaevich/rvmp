@@ -8,7 +8,7 @@ struct RvmpApp: App {
         MenuBarExtra {
             MenuBarView(state: state)
         } label: {
-            MenuBarLabel(state: state)
+            MenuBarLabel(display: state.menuBar)
         }
         .menuBarExtraStyle(.window)
 

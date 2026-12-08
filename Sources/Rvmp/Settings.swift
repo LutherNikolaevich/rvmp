@@ -34,7 +34,7 @@ struct AppSettings: Equatable, Sendable {
     var showCountdown: Bool
     var autoStartNextPhase: Bool
 
-    init(defaults: UserDefaults = .standard) {
+    static func registerDefaults(in defaults: UserDefaults = .standard) {
         defaults.register(defaults: [
             Key.eyeEnabled: true,
             Key.eyeMinutes: 20.0,
@@ -50,20 +50,34 @@ struct AppSettings: Equatable, Sendable {
             Key.showCountdown: true,
             Key.autoStartNextPhase: false
         ])
+    }
 
-        eyeEnabled = defaults.bool(forKey: Key.eyeEnabled)
-        eyeMinutes = defaults.double(forKey: Key.eyeMinutes)
-        waterEnabled = defaults.bool(forKey: Key.waterEnabled)
-        waterMinutes = defaults.double(forKey: Key.waterMinutes)
-        pomodoroEnabled = defaults.bool(forKey: Key.pomodoroEnabled)
-        focusMinutes = defaults.double(forKey: Key.focusMinutes)
-        shortBreakMinutes = defaults.double(forKey: Key.shortBreakMinutes)
-        longBreakMinutes = defaults.double(forKey: Key.longBreakMinutes)
-        longBreakEvery = defaults.integer(forKey: Key.longBreakEvery)
-        eyeOverlayEnabled = defaults.bool(forKey: Key.eyeOverlayEnabled)
-        notificationSound = defaults.bool(forKey: Key.notificationSound)
-        showCountdown = defaults.bool(forKey: Key.showCountdown)
-        autoStartNextPhase = defaults.bool(forKey: Key.autoStartNextPhase)
+    init(defaults: UserDefaults = .standard) {
+        eyeEnabled = Self.bool(defaults, Key.eyeEnabled, default: true)
+        eyeMinutes = Self.double(defaults, Key.eyeMinutes, default: 20.0)
+        waterEnabled = Self.bool(defaults, Key.waterEnabled, default: true)
+        waterMinutes = Self.double(defaults, Key.waterMinutes, default: 45.0)
+        pomodoroEnabled = Self.bool(defaults, Key.pomodoroEnabled, default: true)
+        focusMinutes = Self.double(defaults, Key.focusMinutes, default: 25.0)
+        shortBreakMinutes = Self.double(defaults, Key.shortBreakMinutes, default: 5.0)
+        longBreakMinutes = Self.double(defaults, Key.longBreakMinutes, default: 15.0)
+        longBreakEvery = Self.integer(defaults, Key.longBreakEvery, default: 4)
+        eyeOverlayEnabled = Self.bool(defaults, Key.eyeOverlayEnabled, default: false)
+        notificationSound = Self.bool(defaults, Key.notificationSound, default: true)
+        showCountdown = Self.bool(defaults, Key.showCountdown, default: true)
+        autoStartNextPhase = Self.bool(defaults, Key.autoStartNextPhase, default: false)
+    }
+
+    private static func bool(_ defaults: UserDefaults, _ key: String, default fallback: Bool) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? fallback
+    }
+
+    private static func double(_ defaults: UserDefaults, _ key: String, default fallback: Double) -> Double {
+        (defaults.object(forKey: key) as? NSNumber)?.doubleValue ?? fallback
+    }
+
+    private static func integer(_ defaults: UserDefaults, _ key: String, default fallback: Int) -> Int {
+        (defaults.object(forKey: key) as? NSNumber)?.intValue ?? fallback
     }
 
     var engineConfig: EngineConfig {

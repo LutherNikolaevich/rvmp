@@ -16,18 +16,14 @@ extension Habit {
 }
 
 struct MenuBarLabel: View {
-    let state: AppState
+    let display: MenuBarDisplay
 
     var body: some View {
         HStack(spacing: 4) {
-            if let habit = state.nextDueHabit {
-                Image(systemName: state.symbol(for: habit))
-                if state.settings.showCountdown {
-                    Text(CountdownFormatter.string(from: state.timerState(habit).remaining))
-                        .monospacedDigit()
-                }
-            } else {
-                Image(systemName: "hourglass")
+            Image(systemName: display.symbol)
+            if let countdown = display.countdown {
+                Text(countdown)
+                    .monospacedDigit()
             }
         }
     }
@@ -39,10 +35,14 @@ struct MenuBarView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var showCustomStart = false
 
+    private var popover: PopoverDisplay {
+        state.popover
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Habit.allCases, id: \.self) { habit in
-                HabitRow(state: state, habit: habit)
+                HabitRow(state: state, popover: popover, habit: habit)
                 if habit != Habit.allCases.last {
                     Divider()
                         .padding(.leading, 44)
@@ -53,15 +53,15 @@ struct MenuBarView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    if state.anyRunning {
+                    if popover.anyRunning {
                         state.pauseAll()
                     } else {
                         state.startAll()
                     }
                 } label: {
                     Label(
-                        state.anyRunning ? "Pause all" : "Start all",
-                        systemImage: state.anyRunning ? "pause.fill" : "play.fill"
+                        popover.anyRunning ? "Pause all" : "Start all",
+                        systemImage: popover.anyRunning ? "pause.fill" : "play.fill"
                     )
                 }
 
@@ -105,6 +105,17 @@ struct MenuBarView: View {
         }
         .frame(width: 330)
         .padding(.vertical, 4)
+        .background {
+            WindowVisibilityObserver { visible in
+                state.setPopoverVisible(visible)
+            }
+        }
+        .onAppear {
+            state.setPopoverVisible(true)
+        }
+        .onDisappear {
+            state.setPopoverVisible(false)
+        }
         .sheet(isPresented: $showCustomStart) {
             CustomStartSheet(state: state)
         }
@@ -113,15 +124,16 @@ struct MenuBarView: View {
 
 private struct HabitRow: View {
     let state: AppState
+    let popover: PopoverDisplay
     let habit: Habit
 
     private var timer: TimerState {
-        state.timerState(habit)
+        popover.timerState(habit)
     }
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: state.symbol(for: habit))
+            Image(systemName: state.symbol(for: habit, phase: popover.pomodoroPhase))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(timer.enabled ? habit.tint : Color.secondary)
                 .frame(width: 22)
@@ -137,7 +149,7 @@ private struct HabitRow: View {
                         .foregroundStyle(timer.enabled ? Color.primary : Color.secondary)
                 }
 
-                Text(state.subtitle(for: habit))
+                Text(state.subtitle(for: habit, in: popover))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -184,6 +196,74 @@ private struct HabitRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+}
+
+private struct WindowVisibilityObserver: NSViewRepresentable {
+    let onVisibilityChange: @MainActor (Bool) -> Void
+
+    func makeNSView(context: Context) -> ObserverView {
+        let view = ObserverView()
+        view.onVisibilityChange = onVisibilityChange
+        return view
+    }
+
+    func updateNSView(_ nsView: ObserverView, context: Context) {
+        nsView.onVisibilityChange = onVisibilityChange
+    }
+
+    final class ObserverView: NSView {
+        var onVisibilityChange: (@MainActor (Bool) -> Void)?
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            clearObservers()
+
+            guard let window else {
+                Task { @MainActor [weak self] in
+                    self?.onVisibilityChange?(false)
+                }
+                return
+            }
+
+            let center = NotificationCenter.default
+            let names: [Notification.Name] = [
+                NSWindow.didBecomeKeyNotification,
+                NSWindow.didResignKeyNotification,
+                NSWindow.didChangeOcclusionStateNotification,
+                NSWindow.willCloseNotification
+            ]
+            for name in names {
+                let token = center.addObserver(
+                    forName: name,
+                    object: window,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.reportVisibility()
+                    }
+                }
+                observers.append(token)
+            }
+
+            Task { @MainActor [weak self] in
+                self?.reportVisibility()
+            }
+        }
+
+        private func reportVisibility() {
+            let visible = window.map { $0.isVisible && $0.occlusionState.contains(.visible) } ?? false
+            onVisibilityChange?(visible)
+        }
+
+        private func clearObservers() {
+            let center = NotificationCenter.default
+            for token in observers {
+                center.removeObserver(token)
+            }
+            observers.removeAll()
+        }
     }
 }
 
