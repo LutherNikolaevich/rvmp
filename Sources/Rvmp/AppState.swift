@@ -24,6 +24,7 @@ final class AppState {
     private var pauseState = SystemPauseState()
 
     init() {
+        AppSettings.registerDefaults()
         let settings = AppSettings()
         self.settings = settings
         self.engine = HabitEngine(config: settings.engineConfig, autostart: false)
@@ -254,6 +255,8 @@ final class AppState {
     }
 
     private func tick() {
+        guard engine.hasRunningTimers || engine.isSystemPaused else { return }
+
         let now = Date()
         pauseState.isLocked = Self.screenIsLocked()
         if pauseState.shouldPause {
@@ -263,6 +266,8 @@ final class AppState {
         } else if engine.isSystemPaused {
             mutate { $0.resumeAfterSystem(now: now) }
         }
+
+        guard engine.hasRunningTimers else { return }
 
         var engine = self.engine
         let events = engine.tick(now: now)
@@ -327,6 +332,7 @@ final class AppState {
     private func mutate(_ change: (inout HabitEngine) -> Void) {
         var copy = engine
         change(&copy)
+        copy.alignClock(now: Date())
         engine = copy
     }
 

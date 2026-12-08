@@ -72,6 +72,10 @@ public struct HabitEngine: Sendable {
         return events
     }
 
+    public mutating func alignClock(now: Date) {
+        lastTick = now
+    }
+
     public mutating func pause(_ habit: Habit) {
         update(habit) { $0.isRunning = false }
     }

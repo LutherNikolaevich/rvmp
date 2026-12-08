@@ -35,6 +35,22 @@ struct AppSettings: Equatable, Sendable {
     var autoStartNextPhase: Bool
 
     init(defaults: UserDefaults = .standard) {
+        eyeEnabled = defaults.bool(forKey: Key.eyeEnabled)
+        eyeMinutes = defaults.double(forKey: Key.eyeMinutes)
+        waterEnabled = defaults.bool(forKey: Key.waterEnabled)
+        waterMinutes = defaults.double(forKey: Key.waterMinutes)
+        pomodoroEnabled = defaults.bool(forKey: Key.pomodoroEnabled)
+        focusMinutes = defaults.double(forKey: Key.focusMinutes)
+        shortBreakMinutes = defaults.double(forKey: Key.shortBreakMinutes)
+        longBreakMinutes = defaults.double(forKey: Key.longBreakMinutes)
+        longBreakEvery = defaults.integer(forKey: Key.longBreakEvery)
+        eyeOverlayEnabled = defaults.bool(forKey: Key.eyeOverlayEnabled)
+        notificationSound = defaults.bool(forKey: Key.notificationSound)
+        showCountdown = defaults.bool(forKey: Key.showCountdown)
+        autoStartNextPhase = defaults.bool(forKey: Key.autoStartNextPhase)
+    }
+
+    static func registerDefaults(in defaults: UserDefaults = .standard) {
         defaults.register(defaults: [
             Key.eyeEnabled: true,
             Key.eyeMinutes: 20.0,
@@ -50,20 +66,6 @@ struct AppSettings: Equatable, Sendable {
             Key.showCountdown: true,
             Key.autoStartNextPhase: false
         ])
-
-        eyeEnabled = defaults.bool(forKey: Key.eyeEnabled)
-        eyeMinutes = defaults.double(forKey: Key.eyeMinutes)
-        waterEnabled = defaults.bool(forKey: Key.waterEnabled)
-        waterMinutes = defaults.double(forKey: Key.waterMinutes)
-        pomodoroEnabled = defaults.bool(forKey: Key.pomodoroEnabled)
-        focusMinutes = defaults.double(forKey: Key.focusMinutes)
-        shortBreakMinutes = defaults.double(forKey: Key.shortBreakMinutes)
-        longBreakMinutes = defaults.double(forKey: Key.longBreakMinutes)
-        longBreakEvery = defaults.integer(forKey: Key.longBreakEvery)
-        eyeOverlayEnabled = defaults.bool(forKey: Key.eyeOverlayEnabled)
-        notificationSound = defaults.bool(forKey: Key.notificationSound)
-        showCountdown = defaults.bool(forKey: Key.showCountdown)
-        autoStartNextPhase = defaults.bool(forKey: Key.autoStartNextPhase)
     }
 
     var engineConfig: EngineConfig {

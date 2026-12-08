@@ -50,6 +50,18 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 - 5)
     }
 
+    func testAlignedClockDoesNotDeductSkippedTime() {
+        var engine = makeEngine()
+        let later = start.addingTimeInterval(3600)
+
+        engine.alignClock(now: later)
+        _ = engine.tick(now: later.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.eye.remaining, 20 * 60 - 1)
+        XCTAssertEqual(engine.water.remaining, 45 * 60 - 1)
+        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 - 1)
+    }
+
     func testEyeDueResetsAndDoesNotBurst() {
         var engine = makeEngine(config: EngineConfig(eyeInterval: 3))
         var now = start
