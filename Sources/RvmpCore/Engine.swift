@@ -93,6 +93,10 @@ public struct HabitEngine: Sendable {
         return events
     }
 
+    public mutating func alignClock(now: Date) {
+        lastTick = now
+    }
+
     public mutating func pause(_ habit: Habit) {
         update(habit) { $0.isRunning = false }
     }
@@ -170,6 +174,16 @@ public struct HabitEngine: Sendable {
     public mutating func snoozeAll(by seconds: TimeInterval = 10 * 60) {
         for habit in Habit.allCases where state(for: habit).enabled {
             snooze(habit, by: seconds)
+        }
+    }
+
+    public mutating func reset(_ habit: Habit) {
+        update(habit) { $0.remaining = $0.interval }
+    }
+
+    public mutating func resetAll() {
+        for habit in Habit.allCases where state(for: habit).enabled {
+            reset(habit)
         }
     }
 

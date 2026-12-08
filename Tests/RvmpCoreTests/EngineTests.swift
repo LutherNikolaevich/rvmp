@@ -50,6 +50,18 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 - 5)
     }
 
+    func testAlignedClockDoesNotDeductSkippedTime() {
+        var engine = makeEngine()
+        let later = start.addingTimeInterval(3600)
+
+        engine.alignClock(now: later)
+        _ = engine.tick(now: later.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.eye.remaining, 20 * 60 - 1)
+        XCTAssertEqual(engine.water.remaining, 45 * 60 - 1)
+        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 - 1)
+    }
+
     func testEyeDueResetsAndDoesNotBurst() {
         var engine = makeEngine(config: EngineConfig(eyeInterval: 3))
         var now = start
@@ -207,6 +219,36 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 + 600)
     }
 
+    func testResetRestoresRemainingAndKeepsRunningState() {
+        var engine = makeEngine()
+        var now = start
+
+        _ = tick(&engine, &now, by: 5)
+        engine.pause(.water)
+        _ = tick(&engine, &now, by: 5)
+        engine.reset(.eye)
+        engine.reset(.water)
+
+        XCTAssertEqual(engine.eye.remaining, 20 * 60)
+        XCTAssertEqual(engine.water.remaining, 45 * 60)
+        XCTAssertTrue(engine.eye.isRunning)
+        XCTAssertFalse(engine.water.isRunning)
+    }
+
+    func testResetAllOnlyAffectsEnabledTimers() {
+        var engine = makeEngine()
+        var now = start
+
+        _ = tick(&engine, &now, by: 5)
+        engine.setEnabled(false, for: .water)
+        engine.snooze(.eye)
+        engine.resetAll()
+
+        XCTAssertEqual(engine.eye.remaining, 20 * 60)
+        XCTAssertEqual(engine.water.remaining, 45 * 60 - 5)
+        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60)
+    }
+
     func testSkipRestartsEyeAndWaterIntervals() {
         var engine = makeEngine()
         var now = start
@@ -341,6 +383,29 @@ final class EngineTests: XCTestCase {
         engine.resumeAfterSystem()
         XCTAssertFalse(engine.isSystemPaused)
         XCTAssertFalse(engine.water.isRunning)
+    }
+
+    func testDisplaySleepPausesWhileSessionStaysUnlocked() {
+        var state = SystemPauseState(displayAsleep: true)
+
+        XCTAssertFalse(state.isLocked)
+        XCTAssertTrue(state.shouldPause)
+
+        state.displayAsleep = false
+        XCTAssertFalse(state.shouldPause)
+    }
+
+    func testPauseStateHoldsUntilEverySignalClears() {
+        var state = SystemPauseState(isLocked: true, displayAsleep: true, systemAsleep: true)
+
+        state.isLocked = false
+        XCTAssertTrue(state.shouldPause)
+
+        state.displayAsleep = false
+        XCTAssertTrue(state.shouldPause)
+
+        state.systemAsleep = false
+        XCTAssertFalse(state.shouldPause)
     }
 
     func testDisabledTimerDoesNotAdvance() {

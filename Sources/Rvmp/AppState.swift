@@ -21,6 +21,7 @@ final class PopoverDisplay {
     var completedFocusSessions: Int
     var longBreakEvery: Int
     var anyRunning: Bool
+    var anyEnabled: Bool
 
     init(engine: HabitEngine, longBreakEvery: Int) {
         self.eye = engine.eye
@@ -30,6 +31,7 @@ final class PopoverDisplay {
         self.completedFocusSessions = engine.completedFocusSessions
         self.longBreakEvery = longBreakEvery
         self.anyRunning = engine.hasRunningTimers
+        self.anyEnabled = engine.hasEnabledTimers
     }
 
     func timerState(_ habit: Habit) -> TimerState {
@@ -54,6 +56,8 @@ final class PopoverDisplay {
         if self.longBreakEvery != longBreakEvery { self.longBreakEvery = longBreakEvery }
         let running = engine.hasRunningTimers
         if anyRunning != running { anyRunning = running }
+        let enabled = engine.hasEnabledTimers
+        if anyEnabled != enabled { anyEnabled = enabled }
     }
 }
 
@@ -86,6 +90,7 @@ final class AppState {
     @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var distributedObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
+    @ObservationIgnored private var pauseState = SystemPauseState()
 
     init() {
         AppSettings.registerDefaults()
@@ -164,7 +169,8 @@ final class AppState {
 
         let now = Date()
         if visible {
-            if engine.isSystemPaused && !Self.screenIsLocked() {
+            pauseState.isLocked = Self.screenIsLocked()
+            if engine.isSystemPaused && !pauseState.shouldPause {
                 mutate { $0.resumeAfterSystem(now: now) }
                 return
             }
@@ -192,6 +198,10 @@ final class AppState {
 
     func snoozeAll() {
         mutate { $0.snoozeAll() }
+    }
+
+    func resetAll() {
+        mutate { $0.resetAll() }
     }
 
     func breakNow() {
@@ -335,6 +345,7 @@ final class AppState {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
+                    self?.markSuspended(name, true)
                     self?.mutate { $0.pauseForSystem(now: Date()) }
                 }
             }
@@ -348,6 +359,7 @@ final class AppState {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
+                    self?.markSuspended(name, false)
                     self?.resumeAfterSystemIfUnlocked()
                 }
             }
@@ -362,6 +374,7 @@ final class AppState {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
+                    self?.pauseState.isLocked = true
                     self?.mutate { $0.pauseForSystem(now: Date()) }
                 }
             }
@@ -389,13 +402,36 @@ final class AppState {
         }
     }
 
+    private func markSuspended(_ name: Notification.Name, _ suspended: Bool) {
+        switch name {
+        case NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification:
+            pauseState.displayAsleep = suspended
+        case NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification:
+            pauseState.systemAsleep = suspended
+        default:
+            break
+        }
+    }
+
     private func resumeAfterSystemIfUnlocked() {
-        guard !Self.screenIsLocked() else { return }
+        pauseState.isLocked = Self.screenIsLocked()
+        guard !pauseState.shouldPause else { return }
         mutate { $0.resumeAfterSystem(now: Date()) }
     }
 
     private func tick() {
+        guard engine.hasRunningTimers || engine.isSystemPaused else { return }
+
         let now = Date()
+        if pauseState.shouldPause {
+            if !engine.isSystemPaused {
+                mutate { $0.pauseForSystem(now: now) }
+            }
+            return
+        } else if engine.isSystemPaused {
+            mutate { $0.resumeAfterSystem(now: now) }
+        }
+
         guard engine.hasRunningTimers else {
             syncDisplays()
             reschedule(now: now)
@@ -418,7 +454,8 @@ final class AppState {
 
     private func fireDeadline() {
         let now = Date()
-        if Self.screenIsLocked() {
+        pauseState.isLocked = Self.screenIsLocked()
+        if pauseState.shouldPause {
             mutate { $0.pauseForSystem(now: now) }
             return
         }
@@ -500,12 +537,9 @@ final class AppState {
     private func mutate(_ change: (inout HabitEngine) -> Void) {
         let now = Date()
         catchUpDeadlineIfNeeded(now: now)
-        let wasRunning = engine.hasRunningTimers
         var copy = engine
         change(&copy)
-        if !wasRunning && copy.hasRunningTimers {
-            copy.reanchor(now: now)
-        }
+        copy.alignClock(now: now)
         engine = copy
         syncDisplays()
         reschedule(now: now)

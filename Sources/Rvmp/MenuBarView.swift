@@ -33,7 +33,6 @@ struct MenuBarView: View {
     let state: AppState
 
     @Environment(\.openSettings) private var openSettings
-    @State private var showCustomStart = false
 
     private var popover: PopoverDisplay {
         state.popover
@@ -65,14 +64,15 @@ struct MenuBarView: View {
                     )
                 }
 
-                Button {
-                    showCustomStart = true
-                } label: {
-                    Label("Custom…", systemImage: "slider.horizontal.3")
-                }
-                .help("Start all with custom durations")
-
                 Spacer(minLength: 0)
+
+                Button {
+                    state.resetAll()
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .help("Reset all timers")
+                .disabled(!popover.anyEnabled)
 
                 Button {
                     state.snoozeAll()
@@ -80,22 +80,24 @@ struct MenuBarView: View {
                     Label("Snooze 10m", systemImage: "clock.arrow.circlepath")
                 }
 
-                Button {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openSettings()
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .keyboardShortcut(",", modifiers: .command)
-                .help("Settings (⌘,)")
+                HStack(spacing: 8) {
+                    Button {
+                        NSApp.activate(ignoringOtherApps: true)
+                        openSettings()
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .keyboardShortcut(",", modifiers: .command)
+                    .help("Settings (⌘,)")
 
-                Button {
-                    NSApp.terminate(nil)
-                } label: {
-                    Image(systemName: "power")
+                    Button {
+                        NSApp.terminate(nil)
+                    } label: {
+                        Image(systemName: "power")
+                    }
+                    .keyboardShortcut("q", modifiers: .command)
+                    .help("Quit (⌘Q)")
                 }
-                .keyboardShortcut("q", modifiers: .command)
-                .help("Quit (⌘Q)")
             }
             .font(.system(size: 12))
             .buttonStyle(.borderless)
@@ -115,9 +117,6 @@ struct MenuBarView: View {
         }
         .onDisappear {
             state.setPopoverVisible(false)
-        }
-        .sheet(isPresented: $showCustomStart) {
-            CustomStartSheet(state: state)
         }
     }
 }
@@ -192,13 +191,12 @@ private struct HabitRow: View {
             .font(.system(size: 11))
             .buttonStyle(.borderless)
             .controlSize(.small)
-            .frame(width: habit == .eye ? 66 : 44, alignment: .trailing)
+            .frame(width: 66, alignment: .trailing)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
 }
-
 private struct WindowVisibilityObserver: NSViewRepresentable {
     let onVisibilityChange: @MainActor (Bool) -> Void
 
@@ -264,73 +262,5 @@ private struct WindowVisibilityObserver: NSViewRepresentable {
             }
             observers.removeAll()
         }
-    }
-}
-
-private struct CustomStartSheet: View {
-    let state: AppState
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var eyeMinutes = 20
-    @State private var waterMinutes = 45
-    @State private var focusMinutes = 25
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Start all with custom durations")
-                .font(.headline)
-
-            VStack(alignment: .leading, spacing: 10) {
-                field("Eye break", value: $eyeMinutes)
-                field("Water", value: $waterMinutes)
-                field("Focus", value: $focusMinutes)
-            }
-
-            HStack {
-                Spacer(minLength: 0)
-                Button("Cancel") {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button("Start all") {
-                    state.startAll(customMinutes: [
-                        .eye: Double(clamped(eyeMinutes)),
-                        .water: Double(clamped(waterMinutes)),
-                        .pomodoro: Double(clamped(focusMinutes))
-                    ])
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 280)
-        .onAppear {
-            eyeMinutes = Self.minutes(state.settings.eyeMinutes)
-            waterMinutes = Self.minutes(state.settings.waterMinutes)
-            focusMinutes = Self.minutes(state.settings.focusMinutes)
-        }
-    }
-
-    private func field(_ title: String, value: Binding<Int>) -> some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .frame(width: 78, alignment: .leading)
-            TextField("", value: value, format: .number)
-                .frame(width: 52)
-                .multilineTextAlignment(.trailing)
-            Stepper("", value: value, in: 1...600)
-                .labelsHidden()
-            Text("min")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func clamped(_ value: Int) -> Int {
-        min(max(value, 1), 600)
-    }
-
-    private static func minutes(_ value: Double) -> Int {
-        min(max(Int(value.rounded()), 1), 600)
     }
 }
