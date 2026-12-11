@@ -36,6 +36,14 @@ public struct HabitEngine: Sendable {
         Habit.allCases.contains { state(for: $0).enabled && state(for: $0).isRunning }
     }
 
+    public var hasPartiallyElapsedTimers: Bool {
+        let hasElapsed = Habit.allCases.contains { habit in
+            let timer = state(for: habit)
+            return timer.enabled && abs(timer.remaining - timer.interval) > 0.001
+        }
+        return hasElapsed || (pomodoro.enabled && pomodoroPhase != .focus)
+    }
+
     public var nextDue: Habit? {
         let enabled = Habit.allCases.filter { state(for: $0).enabled }
         let running = enabled.filter { state(for: $0).isRunning }
@@ -104,6 +112,24 @@ public struct HabitEngine: Sendable {
         for habit in Habit.allCases {
             resume(habit)
         }
+    }
+
+    public mutating func resetAll() {
+        eye.interval = config.eyeInterval
+        eye.remaining = eye.interval
+        eye.isRunning = false
+
+        water.interval = config.waterInterval
+        water.remaining = water.interval
+        water.isRunning = false
+
+        pomodoroPhase = .focus
+        pomodoro.interval = config.focusLength
+        pomodoro.remaining = pomodoro.interval
+        pomodoro.isRunning = false
+
+        isSystemPaused = false
+        systemPausedHabits = []
     }
 
     public mutating func startAll(customMinutes: [Habit: TimeInterval] = [:]) {

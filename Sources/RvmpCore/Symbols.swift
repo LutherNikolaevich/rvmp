@@ -8,6 +8,7 @@ public enum AppSymbol {
     public static let play = "play.fill"
     public static let pause = "pause.fill"
     public static let skip = "forward.end.fill"
+    public static let reset = "arrow.counterclockwise.circle.fill"
     public static let breakNow = "eye.fill"
     public static let custom = "slider.horizontal.3"
     public static let snooze = "moon.zzz.fill"
@@ -17,7 +18,7 @@ public enum AppSymbol {
 
     public static let all: [String] = [
         eye, water, focus, restBreak,
-        idle, play, pause, skip, breakNow,
+        idle, play, pause, skip, reset, breakNow,
         custom, snooze, settings, quit, notification
     ]
 

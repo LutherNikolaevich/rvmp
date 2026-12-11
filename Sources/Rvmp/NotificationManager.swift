@@ -3,10 +3,18 @@ import RvmpCore
 import SwiftUI
 import UserNotifications
 
+struct BannerItem: Identifiable, Equatable {
+    let id = UUID()
+    let title: String
+    let message: String
+}
+
 @MainActor
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     private var bannerPanel: NSPanel?
     private var dismissTask: Task<Void, Never>?
+    private var activeBannerItems: [BannerItem] = []
+    private var lastBannerSoundAt: Date?
 
     func configure() {
         guard Bundle.main.bundleIdentifier != nil else { return }
@@ -28,7 +36,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     func notify(title: String, body: String, sound: Bool) {
         guard Bundle.main.bundleIdentifier != nil else {
-            showBanner(title: title, body: body)
+            showBanner(title: title, body: body, sound: sound)
             return
         }
         Task {
@@ -50,10 +58,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                 do {
                     try await center.add(request)
                 } catch {
-                    showBanner(title: title, body: body)
+                    showBanner(title: title, body: body, sound: sound)
                 }
             default:
-                showBanner(title: title, body: body)
+                showBanner(title: title, body: body, sound: sound)
             }
         }
     }
@@ -65,41 +73,56 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         [.banner, .sound]
     }
 
-    private func showBanner(title: String, body: String) {
-        closeBanner()
+    private func showBanner(title: String, body: String, sound: Bool) {
+        if !activeBannerItems.contains(where: { $0.title == title && $0.message == body }) {
+            activeBannerItems.append(BannerItem(title: title, message: body))
+        }
 
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 96),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(
-            rootView: NotificationBannerView(title: title, message: body)
-        )
-        panel.alphaValue = 0
+        if sound {
+            let now = Date()
+            if lastBannerSoundAt.map({ now.timeIntervalSince($0) >= 1.0 }) ?? true {
+                NSSound.beep()
+                lastBannerSoundAt = now
+            }
+        }
 
-        if let screen = activeScreen() {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(
-                NSPoint(x: frame.maxX - panel.frame.width - 16, y: frame.minY + 16)
+        let hosting = NSHostingView(
+            rootView: NotificationBannerView(items: activeBannerItems)
+        )
+        let size = hosting.fittingSize
+        let panelRect = NSRect(x: 0, y: 0, width: 340, height: max(96, size.height))
+
+        if let panel = bannerPanel {
+            panel.contentView = hosting
+            panel.setContentSize(panelRect.size)
+            positionBanner(panel)
+            panel.orderFrontRegardless()
+        } else {
+            let panel = NSPanel(
+                contentRect: panelRect,
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
             )
+            panel.level = .floating
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = false
+            panel.ignoresMouseEvents = true
+            panel.isReleasedWhenClosed = false
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            panel.contentView = hosting
+            panel.alphaValue = 0
+            positionBanner(panel)
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.2
+                panel.animator().alphaValue = 1
+            }
+            bannerPanel = panel
         }
 
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
-            panel.animator().alphaValue = 1
-        }
-        bannerPanel = panel
-
+        dismissTask?.cancel()
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
@@ -107,9 +130,19 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    private func positionBanner(_ panel: NSPanel) {
+        if let screen = activeScreen() {
+            let frame = screen.visibleFrame
+            panel.setFrameOrigin(
+                NSPoint(x: frame.maxX - panel.frame.width - 16, y: frame.minY + 16)
+            )
+        }
+    }
+
     private func closeBanner() {
         dismissTask?.cancel()
         dismissTask = nil
+        activeBannerItems = []
         guard let panel = bannerPanel else { return }
         bannerPanel = nil
         panel.orderOut(nil)
@@ -123,22 +156,28 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 }
 
 struct NotificationBannerView: View {
-    let title: String
-    let message: String
+    let items: [BannerItem]
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: AppSymbol.notification)
-                .font(.title3)
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.headline)
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    Divider()
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: AppSymbol.notification)
+                        .font(.title3)
+                        .foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                            .font(.headline)
+                        Text(item.message)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
             }
-            Spacer(minLength: 0)
         }
         .padding(14)
         .frame(width: 324, alignment: .leading)

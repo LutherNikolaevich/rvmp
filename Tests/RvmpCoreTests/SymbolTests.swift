@@ -11,6 +11,7 @@ final class SymbolTests: XCTestCase {
         XCTAssertEqual(AppSymbol.habit(.pomodoro, pomodoroPhase: .focus), "stopwatch.fill")
         XCTAssertEqual(AppSymbol.habit(.pomodoro, pomodoroPhase: .shortBreak), "cup.and.saucer.fill")
         XCTAssertEqual(AppSymbol.habit(.pomodoro, pomodoroPhase: .longBreak), "cup.and.saucer.fill")
+        XCTAssertEqual(AppSymbol.reset, "arrow.counterclockwise.circle.fill")
     }
 
     #if canImport(AppKit)

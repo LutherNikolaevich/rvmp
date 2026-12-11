@@ -55,14 +55,29 @@ struct MenuBarView: View {
                 Button {
                     if state.anyRunning {
                         state.pauseAll()
+                    } else if state.hasPartiallyElapsedTimers {
+                        state.resumeAll()
                     } else {
                         state.startAll()
                     }
                 } label: {
                     Label(
-                        state.anyRunning ? "Pause all" : "Start all",
+                        state.anyRunning
+                            ? "Pause all"
+                            : (state.hasPartiallyElapsedTimers ? "Resume all" : "Start all"),
                         systemImage: state.anyRunning ? AppSymbol.pause : AppSymbol.play
                     )
+                }
+                .disabled(!state.anyEnabled)
+
+                if !state.anyRunning && state.hasPartiallyElapsedTimers {
+                    Button {
+                        state.resetAll()
+                    } label: {
+                        Image(systemName: AppSymbol.reset)
+                    }
+                    .help("Reset all timers")
+                    .accessibilityLabel("Reset all timers")
                 }
 
                 Button {
@@ -88,6 +103,7 @@ struct MenuBarView: View {
                 }
                 .keyboardShortcut(",", modifiers: .command)
                 .help("Settings (⌘,)")
+                .accessibilityLabel("Settings")
 
                 Button {
                     NSApp.terminate(nil)
@@ -96,6 +112,7 @@ struct MenuBarView: View {
                 }
                 .keyboardShortcut("q", modifiers: .command)
                 .help("Quit (⌘Q)")
+                .accessibilityLabel("Quit")
             }
             .font(.system(size: 12))
             .buttonStyle(.borderless)
@@ -103,7 +120,7 @@ struct MenuBarView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .frame(width: 330)
+        .frame(width: 368)
         .padding(.vertical, 4)
         .sheet(isPresented: $showCustomStart) {
             CustomStartSheet(state: state)
@@ -157,6 +174,8 @@ private struct HabitRow: View {
                     Image(systemName: timer.isRunning ? AppSymbol.pause : AppSymbol.play)
                 }
                 .help(timer.isRunning ? "Pause" : "Start")
+                .accessibilityLabel("\(timer.isRunning ? "Pause" : "Start") \(state.title(for: habit))")
+                .accessibilityValue(timer.enabled ? CountdownFormatter.string(from: timer.remaining) : "Disabled")
                 .disabled(!timer.enabled)
 
                 Button {
@@ -165,6 +184,7 @@ private struct HabitRow: View {
                     Image(systemName: AppSymbol.skip)
                 }
                 .help("Skip")
+                .accessibilityLabel("Skip \(state.title(for: habit))")
                 .disabled(!timer.enabled)
 
                 if habit == .eye {
@@ -174,6 +194,7 @@ private struct HabitRow: View {
                         Image(systemName: AppSymbol.breakNow)
                     }
                     .help("Break now")
+                    .accessibilityLabel("Take eye break now")
                     .disabled(!timer.enabled)
                 }
             }

@@ -67,22 +67,27 @@ struct SettingsView: View {
                     value: $focusMinutes,
                     in: 1...120
                 )
+                .disabled(!pomodoroEnabled)
                 Stepper(
                     "Short break: \(Int(shortBreakMinutes)) min",
                     value: $shortBreakMinutes,
                     in: 1...60
                 )
+                .disabled(!pomodoroEnabled)
                 Stepper(
                     "Long break: \(Int(longBreakMinutes)) min",
                     value: $longBreakMinutes,
                     in: 1...120
                 )
+                .disabled(!pomodoroEnabled)
                 Stepper(
                     "Long break every \(longBreakEvery) focus sessions",
                     value: $longBreakEvery,
                     in: 2...12
                 )
+                .disabled(!pomodoroEnabled)
                 Toggle("Auto-start next phase", isOn: $autoStartNextPhase)
+                    .disabled(!pomodoroEnabled)
             }
 
             Section("General") {

@@ -136,52 +136,66 @@ struct EyeBreakView: View {
     let duration: TimeInterval
     let onDismiss: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let elapsed = context.date.timeIntervalSince(start)
-            let remaining = max(0, duration - elapsed)
-            let progress = duration > 0 ? remaining / duration : 0
-
-            ZStack {
-                Color.black.opacity(0.6)
-                VStack(spacing: 24) {
-                    ZStack {
-                        Circle()
-                            .stroke(.white.opacity(0.15), lineWidth: 8)
-                        Circle()
-                            .trim(from: 0, to: progress)
-                            .stroke(
-                                .white.opacity(0.9),
-                                style: StrokeStyle(lineWidth: 8, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                        Text(CountdownFormatter.string(from: remaining))
-                            .font(.system(size: 38, weight: .light, design: .rounded))
-                            .monospacedDigit()
-                    }
-                    .frame(width: 150, height: 150)
-
-                    VStack(spacing: 8) {
-                        Text("Look 20 feet away")
-                            .font(.system(size: 32, weight: .medium, design: .rounded))
-                        Text("Rest your eyes for \(Int(duration)) seconds")
-                            .font(.title3)
-                            .foregroundStyle(.white.opacity(0.7))
-                    }
-
-                    Text("Press Esc or click to dismiss")
-                        .font(.callout)
-                        .foregroundStyle(.white.opacity(0.45))
+        Group {
+            if reduceMotion {
+                TimelineView(.periodic(from: start, by: 1)) { context in
+                    overlayContent(at: context.date)
                 }
-                .foregroundStyle(.white)
+            } else {
+                TimelineView(.animation) { context in
+                    overlayContent(at: context.date)
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .contentShape(Rectangle())
         .onTapGesture {
             onDismiss()
         }
+    }
+
+    @ViewBuilder
+    private func overlayContent(at date: Date) -> some View {
+        let elapsed = date.timeIntervalSince(start)
+        let remaining = max(0, duration - elapsed)
+        let progress = duration > 0 ? remaining / duration : 0
+
+        ZStack {
+            Color.black.opacity(0.6)
+            VStack(spacing: 24) {
+                ZStack {
+                    Circle()
+                        .stroke(.white.opacity(0.15), lineWidth: 8)
+                    Circle()
+                        .trim(from: 0, to: progress)
+                        .stroke(
+                            .white.opacity(0.9),
+                            style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                    Text(CountdownFormatter.string(from: remaining))
+                        .font(.system(size: 38, weight: .light, design: .rounded))
+                        .monospacedDigit()
+                }
+                .frame(width: 150, height: 150)
+
+                VStack(spacing: 8) {
+                    Text("Look 20 feet away")
+                        .font(.system(size: 32, weight: .medium, design: .rounded))
+                    Text("Rest your eyes for \(Int(duration)) seconds")
+                        .font(.title3)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+
+                Text("Press Esc or click to dismiss")
+                    .font(.callout)
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+            .foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

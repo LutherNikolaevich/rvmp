@@ -42,6 +42,10 @@ final class AppState {
         engine.hasRunningTimers
     }
 
+    var hasPartiallyElapsedTimers: Bool {
+        engine.hasPartiallyElapsedTimers
+    }
+
     var anyEnabled: Bool {
         engine.hasEnabledTimers
     }
@@ -105,6 +109,14 @@ final class AppState {
 
     func pauseAll() {
         mutate { $0.pauseAll() }
+    }
+
+    func resumeAll() {
+        mutate { $0.resumeAll() }
+    }
+
+    func resetAll() {
+        mutate { $0.resetAll() }
     }
 
     func snoozeAll() {
@@ -264,11 +276,17 @@ final class AppState {
         case .pomodoroPhaseEnded(let phase):
             if phase == .focus {
                 if engine.pomodoroPhase == .longBreak {
+                    let count = max(1, settings.longBreakEvery)
+                    let sessionPhrase = count == 1
+                        ? "1 focus session done."
+                        : "\(count) focus sessions done."
+                    let longMinutes = Int(settings.longBreakMinutes)
+                    let longMinuteWord = longMinutes == 1 ? "minute" : "minutes"
                     notifications.notify(
                         title: "Long break",
                         body: settings.autoStartNextPhase
-                            ? "Four focus sessions done. Rest for \(Int(settings.longBreakMinutes)) minutes."
-                            : "Four focus sessions done. Press play for a \(Int(settings.longBreakMinutes)) minute break.",
+                            ? "\(sessionPhrase) Rest for \(longMinutes) \(longMinuteWord)."
+                            : "\(sessionPhrase) Press play for a \(longMinutes) minute break.",
                         sound: sound
                     )
                 } else {

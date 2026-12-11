@@ -613,6 +613,67 @@ final class EngineTests: XCTestCase {
 
         XCTAssertEqual(engine.eye.progress, 5.0 / (20 * 60), accuracy: 0.0001)
     }
+
+    func testHasPartiallyElapsedTimersReflectsPausedProgressAndPhase() {
+        var engine = makeEngine(autostart: false)
+        XCTAssertFalse(engine.hasPartiallyElapsedTimers)
+
+        engine.resume(.eye)
+        var now = start
+        _ = tick(&engine, &now, by: 5)
+        engine.pause(.eye)
+        XCTAssertTrue(engine.hasPartiallyElapsedTimers)
+
+        engine.setEnabled(false, for: .eye)
+        XCTAssertFalse(engine.hasPartiallyElapsedTimers)
+
+        engine.snooze(.water)
+        XCTAssertTrue(engine.hasPartiallyElapsedTimers)
+
+        var phaseEngine = makeEngine(
+            config: EngineConfig(focusLength: 5, shortBreakLength: 3, autoStartNextPhase: false)
+        )
+        var phaseNow = start
+        _ = tick(&phaseEngine, &phaseNow, by: 5)
+        XCTAssertEqual(phaseEngine.pomodoroPhase, .shortBreak)
+        XCTAssertTrue(phaseEngine.hasPartiallyElapsedTimers)
+    }
+
+    func testResetAllRestoresConfiguredIntervalsAndFocusWhilePreservingEnabledAndCount() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                eyeInterval: 20 * 60,
+                waterInterval: 45 * 60,
+                focusLength: 25 * 60,
+                shortBreakLength: 5 * 60,
+                autoStartNextPhase: true
+            ),
+            autostart: false
+        )
+        engine.setEnabled(false, for: .water)
+        engine.startAll(customMinutes: [.eye: 3, .pomodoro: 1])
+        var now = start
+        _ = tick(&engine, &now, by: 60)
+        XCTAssertEqual(engine.completedFocusSessions, 1)
+        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
+
+        engine.pauseForSystem(now: now)
+        engine.resetAll()
+
+        XCTAssertFalse(engine.hasRunningTimers)
+        XCTAssertFalse(engine.hasPartiallyElapsedTimers)
+        XCTAssertFalse(engine.isSystemPaused)
+        XCTAssertEqual(engine.eye.interval, 20 * 60)
+        XCTAssertEqual(engine.eye.remaining, 20 * 60)
+        XCTAssertTrue(engine.eye.enabled)
+        XCTAssertFalse(engine.water.enabled)
+        XCTAssertEqual(engine.water.interval, 45 * 60)
+        XCTAssertEqual(engine.water.remaining, 45 * 60)
+        XCTAssertEqual(engine.pomodoroPhase, .focus)
+        XCTAssertEqual(engine.pomodoro.interval, 25 * 60)
+        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60)
+        XCTAssertEqual(engine.completedFocusSessions, 1)
+    }
 }
 
 final class CountdownFormatterTests: XCTestCase {
