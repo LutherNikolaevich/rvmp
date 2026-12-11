@@ -82,6 +82,7 @@ final class EyeBreakOverlayController {
         closeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.4))
             guard !Task.isCancelled else { return }
+            window.contentView = nil
             window.orderOut(nil)
             window.close()
             if self?.closingWindow === window {
@@ -107,6 +108,7 @@ final class EyeBreakOverlayController {
         closeTask = nil
         previousApp = nil
         for candidate in [window, closingWindow].compactMap({ $0 }) {
+            candidate.contentView = nil
             candidate.orderOut(nil)
             candidate.close()
         }
@@ -137,32 +139,16 @@ struct EyeBreakView: View {
     let onDismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var start = Date()
+    @State private var ringProgress: Double = 1.0
+    @State private var remainingSeconds: Int
 
-    var body: some View {
-        Group {
-            if reduceMotion {
-                TimelineView(.periodic(from: start, by: 1)) { context in
-                    overlayContent(at: context.date)
-                }
-            } else {
-                TimelineView(.animation) { context in
-                    overlayContent(at: context.date)
-                }
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            onDismiss()
-        }
+    init(duration: TimeInterval, onDismiss: @escaping () -> Void) {
+        self.duration = duration
+        self.onDismiss = onDismiss
+        _remainingSeconds = State(initialValue: max(0, Int(duration.rounded(.up))))
     }
 
-    @ViewBuilder
-    private func overlayContent(at date: Date) -> some View {
-        let elapsed = date.timeIntervalSince(start)
-        let remaining = max(0, duration - elapsed)
-        let progress = duration > 0 ? remaining / duration : 0
-
+    var body: some View {
         ZStack {
             Color.black.opacity(0.6)
             VStack(spacing: 24) {
@@ -170,13 +156,13 @@ struct EyeBreakView: View {
                     Circle()
                         .stroke(.white.opacity(0.15), lineWidth: 8)
                     Circle()
-                        .trim(from: 0, to: progress)
+                        .trim(from: 0, to: ringProgress)
                         .stroke(
                             .white.opacity(0.9),
                             style: StrokeStyle(lineWidth: 8, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
-                    Text(CountdownFormatter.string(from: remaining))
+                    Text(CountdownFormatter.string(from: TimeInterval(remainingSeconds)))
                         .font(.system(size: 38, weight: .light, design: .rounded))
                         .monospacedDigit()
                 }
@@ -197,5 +183,31 @@ struct EyeBreakView: View {
             .foregroundStyle(.white)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onDismiss()
+        }
+        .task {
+            let start = Date()
+            if !reduceMotion && duration > 0 {
+                withAnimation(.linear(duration: duration)) {
+                    ringProgress = 0
+                }
+            }
+            while !Task.isCancelled {
+                let remaining = max(0, duration - Date().timeIntervalSince(start))
+                let nextSeconds = max(0, Int(remaining.rounded(.up)))
+                if remainingSeconds != nextSeconds {
+                    remainingSeconds = nextSeconds
+                }
+                if reduceMotion {
+                    ringProgress = duration > 0 ? remaining / duration : 0
+                }
+                if remaining <= 0 {
+                    break
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }

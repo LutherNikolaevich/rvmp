@@ -145,6 +145,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         activeBannerItems = []
         guard let panel = bannerPanel else { return }
         bannerPanel = nil
+        panel.contentView = nil
         panel.orderOut(nil)
         panel.close()
     }

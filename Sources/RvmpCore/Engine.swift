@@ -44,6 +44,13 @@ public struct HabitEngine: Sendable {
         return hasElapsed || (pomodoro.enabled && pomodoroPhase != .focus)
     }
 
+    public var nextEventInterval: TimeInterval? {
+        let running = Habit.allCases
+            .map { state(for: $0) }
+            .filter { $0.enabled && $0.isRunning }
+        return running.map(\.remaining).min().map { max(0, $0) }
+    }
+
     public var nextDue: Habit? {
         let enabled = Habit.allCases.filter { state(for: $0).enabled }
         let running = enabled.filter { state(for: $0).isRunning }
@@ -73,8 +80,13 @@ public struct HabitEngine: Sendable {
         }
     }
 
-    public mutating func tick(now: Date) -> [HabitEvent] {
-        let elapsed = max(0, min(now.timeIntervalSince(lastTick), 5))
+    public mutating func syncClock(to now: Date) {
+        lastTick = now
+    }
+
+    public mutating func tick(now: Date, maxStep: TimeInterval = 5) -> [HabitEvent] {
+        let cap = max(0, maxStep)
+        let elapsed = max(0, min(now.timeIntervalSince(lastTick), cap))
         lastTick = now
         guard elapsed > 0 else { return [] }
 

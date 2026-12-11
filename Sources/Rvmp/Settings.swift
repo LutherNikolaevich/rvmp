@@ -42,7 +42,7 @@ struct AppSettings: Equatable, Sendable {
     var lastCustomWaterMinutes: Int?
     var lastCustomFocusMinutes: Int?
 
-    init(defaults: UserDefaults = .standard) {
+    static func registerDefaults(in defaults: UserDefaults = .standard) {
         defaults.register(defaults: [
             Key.eyeEnabled: true,
             Key.eyeMinutes: 20.0,
@@ -59,25 +59,42 @@ struct AppSettings: Equatable, Sendable {
             Key.autoStartNextPhase: false,
             Key.menuBarDisplayMode: MenuBarDisplayMode.nextDue.rawValue
         ])
+    }
 
-        eyeEnabled = defaults.bool(forKey: Key.eyeEnabled)
-        eyeMinutes = defaults.double(forKey: Key.eyeMinutes)
-        waterEnabled = defaults.bool(forKey: Key.waterEnabled)
-        waterMinutes = defaults.double(forKey: Key.waterMinutes)
-        pomodoroEnabled = defaults.bool(forKey: Key.pomodoroEnabled)
-        focusMinutes = defaults.double(forKey: Key.focusMinutes)
-        shortBreakMinutes = defaults.double(forKey: Key.shortBreakMinutes)
-        longBreakMinutes = defaults.double(forKey: Key.longBreakMinutes)
-        longBreakEvery = defaults.integer(forKey: Key.longBreakEvery)
-        eyeOverlayEnabled = defaults.bool(forKey: Key.eyeOverlayEnabled)
-        notificationSound = defaults.bool(forKey: Key.notificationSound)
-        showCountdown = defaults.bool(forKey: Key.showCountdown)
-        autoStartNextPhase = defaults.bool(forKey: Key.autoStartNextPhase)
+    init(defaults: UserDefaults = .standard) {
+        eyeEnabled = Self.bool(forKey: Key.eyeEnabled, default: true, defaults: defaults)
+        eyeMinutes = Self.double(forKey: Key.eyeMinutes, default: 20.0, defaults: defaults)
+        waterEnabled = Self.bool(forKey: Key.waterEnabled, default: true, defaults: defaults)
+        waterMinutes = Self.double(forKey: Key.waterMinutes, default: 45.0, defaults: defaults)
+        pomodoroEnabled = Self.bool(forKey: Key.pomodoroEnabled, default: true, defaults: defaults)
+        focusMinutes = Self.double(forKey: Key.focusMinutes, default: 25.0, defaults: defaults)
+        shortBreakMinutes = Self.double(forKey: Key.shortBreakMinutes, default: 5.0, defaults: defaults)
+        longBreakMinutes = Self.double(forKey: Key.longBreakMinutes, default: 15.0, defaults: defaults)
+        longBreakEvery = Self.integer(forKey: Key.longBreakEvery, default: 4, defaults: defaults)
+        eyeOverlayEnabled = Self.bool(forKey: Key.eyeOverlayEnabled, default: false, defaults: defaults)
+        notificationSound = Self.bool(forKey: Key.notificationSound, default: true, defaults: defaults)
+        showCountdown = Self.bool(forKey: Key.showCountdown, default: true, defaults: defaults)
+        autoStartNextPhase = Self.bool(forKey: Key.autoStartNextPhase, default: false, defaults: defaults)
         let rawMode = defaults.string(forKey: Key.menuBarDisplayMode) ?? MenuBarDisplayMode.nextDue.rawValue
         menuBarDisplayMode = MenuBarDisplayMode(rawValue: rawMode) ?? .nextDue
         lastCustomEyeMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomEyeMinutes, defaults: defaults)
         lastCustomWaterMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomWaterMinutes, defaults: defaults)
         lastCustomFocusMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomFocusMinutes, defaults: defaults)
+    }
+
+    private static func bool(forKey key: String, default fallback: Bool, defaults: UserDefaults) -> Bool {
+        guard defaults.object(forKey: key) != nil else { return fallback }
+        return defaults.bool(forKey: key)
+    }
+
+    private static func double(forKey key: String, default fallback: Double, defaults: UserDefaults) -> Double {
+        guard defaults.object(forKey: key) != nil else { return fallback }
+        return defaults.double(forKey: key)
+    }
+
+    private static func integer(forKey key: String, default fallback: Int, defaults: UserDefaults) -> Int {
+        guard defaults.object(forKey: key) != nil else { return fallback }
+        return defaults.integer(forKey: key)
     }
 
     var initialCustomEyeMinutes: Int {

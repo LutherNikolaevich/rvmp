@@ -703,6 +703,40 @@ final class EngineTests: XCTestCase {
         engine.setEnabled(false, for: .pomodoro)
         XCTAssertEqual(engine.menuBarHabit(for: .pomodoro), .water)
     }
+
+    func testTickWithDeadlineMaxStepFiresFullIntervalInOneCall() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                eyeInterval: 20 * 60,
+                waterInterval: 45 * 60,
+                focusLength: 25 * 60
+            )
+        )
+
+        let events = engine.tick(now: start.addingTimeInterval(20 * 60), maxStep: 20 * 60 + 5)
+
+        XCTAssertEqual(events, [.eyeDue])
+        XCTAssertEqual(engine.eye.remaining, 20 * 60)
+        XCTAssertEqual(engine.water.remaining, 25 * 60)
+        XCTAssertEqual(engine.pomodoro.remaining, 5 * 60)
+    }
+
+    func testNextEventIntervalReflectsRunningMinimumAndSyncClockReanchors() {
+        var engine = makeEngine(
+            config: EngineConfig(eyeInterval: 300, waterInterval: 600, focusLength: 900),
+            autostart: false
+        )
+        XCTAssertNil(engine.nextEventInterval)
+
+        engine.resume(.water)
+        engine.resume(.pomodoro)
+        XCTAssertEqual(engine.nextEventInterval, 600)
+
+        engine.syncClock(to: start.addingTimeInterval(120))
+        let events = engine.tick(now: start.addingTimeInterval(125), maxStep: 5)
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertEqual(engine.water.remaining, 595)
+    }
 }
 
 final class CountdownFormatterTests: XCTestCase {

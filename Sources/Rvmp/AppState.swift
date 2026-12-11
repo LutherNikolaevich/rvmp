@@ -7,31 +7,70 @@ import RvmpCore
 @MainActor
 @Observable
 final class AppState {
+    enum ScheduleMode: Equatable {
+        case stopped
+        case periodic(interval: TimeInterval, tolerance: TimeInterval)
+        case deadline(TimeInterval)
+    }
+
     private(set) var engine: HabitEngine
     private(set) var settings: AppSettings
     private(set) var launchAtLoginEnabled: Bool = false
     private(set) var launchAtLoginNote: String?
     private(set) var launchAtLoginError: String?
+    private(set) var menuBarSymbol: String = AppSymbol.idle
+    private(set) var menuBarCountdownText: String?
+    private(set) var scheduleMode: ScheduleMode = .stopped
+    private(set) var isPopoverOpen: Bool = false
 
     let notifications = NotificationManager()
     let eyeOverlay = EyeBreakOverlayController()
 
+    private let defaults: UserDefaults
+    private let defaultsCenter: NotificationCenter
+    private let distributedCenter: NotificationCenter
+    private let now: () -> Date
     private let loginItem = LaunchAtLogin()
     private var ticker: Timer?
     private var activityToken: NSObjectProtocol?
+    private var scheduledMaxStep: TimeInterval = 5
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var distributedObservers: [NSObjectProtocol] = []
     private var defaultsObserver: NSObjectProtocol?
 
-    init() {
-        let settings = AppSettings()
+    init(
+        defaults: UserDefaults = .standard,
+        defaultsCenter: NotificationCenter = .default,
+        distributedCenter: NotificationCenter = DistributedNotificationCenter.default(),
+        observeWorkspace: Bool = true,
+        configureNotifications: Bool = true,
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.defaults = defaults
+        self.defaultsCenter = defaultsCenter
+        self.distributedCenter = distributedCenter
+        self.now = now
+
+        AppSettings.registerDefaults(in: defaults)
+        let settings = AppSettings(defaults: defaults)
         self.settings = settings
-        self.engine = HabitEngine(config: settings.engineConfig, autostart: false)
+        self.engine = HabitEngine(config: settings.engineConfig, now: now(), autostart: false)
         refreshLaunchAtLogin()
         applyEnabledState()
-        notifications.configure()
-        startTicker()
-        observeSystem()
-        notifications.requestAuthorizationIfNeeded()
+        if Self.screenIsLocked() {
+            mutate { $0.pauseForSystem(now: now()) }
+        }
+        refreshMenuBarPresentation()
+        updateScheduling()
+        observeSystem(observeWorkspace: observeWorkspace)
+        if configureNotifications {
+            notifications.configure()
+            notifications.requestAuthorizationIfNeeded()
+        }
+    }
+
+    var isActivityActive: Bool {
+        activityToken != nil
     }
 
     var nextDueHabit: Habit? {
@@ -99,6 +138,16 @@ final class AppState {
         return timer.isRunning ? text : "Paused · \(text)"
     }
 
+    func setPopoverOpen(_ open: Bool) {
+        guard isPopoverOpen != open else { return }
+        if open, case .deadline = scheduleMode {
+            advanceEngineToNow()
+        }
+        isPopoverOpen = open
+        refreshMenuBarPresentation()
+        updateScheduling()
+    }
+
     func toggle(_ habit: Habit) {
         mutate { $0.toggle(habit) }
     }
@@ -115,7 +164,12 @@ final class AppState {
         let clampedEye = AppSettings.clampCustomMinutes(eye)
         let clampedWater = AppSettings.clampCustomMinutes(water)
         let clampedFocus = AppSettings.clampCustomMinutes(focus)
-        AppSettings.saveLastCustomMinutes(eye: clampedEye, water: clampedWater, focus: clampedFocus)
+        AppSettings.saveLastCustomMinutes(
+            eye: clampedEye,
+            water: clampedWater,
+            focus: clampedFocus,
+            defaults: defaults
+        )
         reloadSettings()
         startAll(customMinutes: [
             .eye: Double(clampedEye),
@@ -141,14 +195,16 @@ final class AppState {
     }
 
     func breakNow() {
-        var engine = self.engine
-        guard let event = engine.fire(.eye) else { return }
-        self.engine = engine
+        var copy = self.engine
+        guard let event = copy.fire(.eye) else { return }
+        self.engine = copy
+        refreshMenuBarPresentation()
+        updateScheduling()
         handle(event, forceOverlay: true)
     }
 
     func reloadSettings() {
-        let updated = AppSettings()
+        let updated = AppSettings(defaults: defaults)
         guard updated != settings else { return }
         settings = updated
         mutate {
@@ -174,6 +230,38 @@ final class AppState {
         refreshLaunchAtLogin()
     }
 
+    func tick() {
+        guard engine.hasRunningTimers && !engine.isSystemPaused else { return }
+        advanceEngineToNow()
+    }
+
+    func invalidate() {
+        ticker?.invalidate()
+        ticker = nil
+        if let token = activityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            activityToken = nil
+        }
+        scheduleMode = .stopped
+        scheduledMaxStep = 5
+
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for token in workspaceObservers {
+            wsCenter.removeObserver(token)
+        }
+        workspaceObservers = []
+
+        for token in distributedObservers {
+            distributedCenter.removeObserver(token)
+        }
+        distributedObservers = []
+
+        if let defaultsObserver {
+            defaultsCenter.removeObserver(defaultsObserver)
+            self.defaultsObserver = nil
+        }
+    }
+
     private func applyEnabledState() {
         mutate {
             $0.setEnabled(settings.eyeEnabled, for: .eye)
@@ -182,91 +270,183 @@ final class AppState {
         }
     }
 
-    private func startTicker() {
-        activityToken = ProcessInfo.processInfo.beginActivity(
-            options: .userInitiatedAllowingIdleSystemSleep,
-            reason: "Habit timer tick"
-        )
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.tick()
+    private func updateScheduling() {
+        guard engine.hasRunningTimers && !engine.isSystemPaused else {
+            ticker?.invalidate()
+            ticker = nil
+            if let token = activityToken {
+                ProcessInfo.processInfo.endActivity(token)
+                activityToken = nil
             }
+            scheduleMode = .stopped
+            scheduledMaxStep = 5
+            return
         }
-        RunLoop.main.add(timer, forMode: .common)
-        ticker = timer
+
+        if activityToken == nil {
+            activityToken = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep,
+                reason: "Habit timer active"
+            )
+        }
+
+        if isPopoverOpen || settings.showCountdown {
+            let desired: ScheduleMode = .periodic(interval: 1, tolerance: 0.25)
+            scheduledMaxStep = 5
+            if scheduleMode != desired || ticker == nil {
+                ticker?.invalidate()
+                let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                    Self.onMain {
+                        self?.tick()
+                    }
+                }
+                timer.tolerance = 0.25
+                RunLoop.main.add(timer, forMode: .common)
+                ticker = timer
+                scheduleMode = desired
+            }
+        } else {
+            let delay = max(0.05, engine.nextEventInterval ?? 1)
+            ticker?.invalidate()
+            let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+                Self.onMain {
+                    self?.tick()
+                }
+            }
+            timer.tolerance = min(0.5, delay * 0.02)
+            RunLoop.main.add(timer, forMode: .common)
+            ticker = timer
+            scheduleMode = .deadline(delay)
+            scheduledMaxStep = delay + 5
+        }
     }
 
-    private func observeSystem() {
-        let center = NSWorkspace.shared.notificationCenter
-        let pauseNames: [Notification.Name] = [
-            NSWorkspace.screensDidSleepNotification,
-            NSWorkspace.willSleepNotification,
-            NSWorkspace.sessionDidResignActiveNotification
-        ]
-        let resumeNames: [Notification.Name] = [
-            NSWorkspace.screensDidWakeNotification,
-            NSWorkspace.didWakeNotification,
-            NSWorkspace.sessionDidBecomeActiveNotification
-        ]
+    private func observeSystem(observeWorkspace: Bool) {
+        if observeWorkspace {
+            let center = NSWorkspace.shared.notificationCenter
+            let pauseNames: [Notification.Name] = [
+                NSWorkspace.screensDidSleepNotification,
+                NSWorkspace.willSleepNotification,
+                NSWorkspace.sessionDidResignActiveNotification
+            ]
+            let resumeNames: [Notification.Name] = [
+                NSWorkspace.screensDidWakeNotification,
+                NSWorkspace.didWakeNotification,
+                NSWorkspace.sessionDidBecomeActiveNotification
+            ]
 
-        for name in pauseNames {
-            let token = center.addObserver(
-                forName: name,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor in
-                    self?.mutate { $0.pauseForSystem(now: Date()) }
+            for name in pauseNames {
+                let token = center.addObserver(
+                    forName: name,
+                    object: nil,
+                    queue: nil
+                ) { [weak self] _ in
+                    Self.onMain {
+                        self?.handleSystemPause()
+                    }
                 }
+                workspaceObservers.append(token)
             }
-            workspaceObservers.append(token)
+
+            for name in resumeNames {
+                let token = center.addObserver(
+                    forName: name,
+                    object: nil,
+                    queue: nil
+                ) { [weak self] _ in
+                    Self.onMain {
+                        self?.resumeAfterSystemIfUnlocked()
+                    }
+                }
+                workspaceObservers.append(token)
+            }
         }
 
-        for name in resumeNames {
-            let token = center.addObserver(
-                forName: name,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor in
-                    self?.resumeAfterSystemIfUnlocked()
-                }
-            }
-            workspaceObservers.append(token)
-        }
-
-        defaultsObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification,
-            object: UserDefaults.standard,
-            queue: .main
+        let lockToken = distributedCenter.addObserver(
+            forName: Notification.Name("com.apple.screenIsLocked"),
+            object: nil,
+            queue: nil
         ) { [weak self] _ in
-            Task { @MainActor in
+            Self.onMain {
+                self?.handleSystemPause()
+            }
+        }
+        distributedObservers.append(lockToken)
+
+        let unlockToken = distributedCenter.addObserver(
+            forName: Notification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            Self.onMain {
+                self?.handleSystemResume()
+            }
+        }
+        distributedObservers.append(unlockToken)
+
+        defaultsObserver = defaultsCenter.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: defaults,
+            queue: nil
+        ) { [weak self] _ in
+            Self.onMain {
                 self?.reloadSettings()
             }
         }
     }
 
-    private func resumeAfterSystemIfUnlocked() {
-        guard !Self.screenIsLocked() else { return }
-        mutate { $0.resumeAfterSystem(now: Date()) }
+    private func handleSystemPause() {
+        mutate { $0.pauseForSystem(now: now()) }
     }
 
-    private func tick() {
-        let now = Date()
-        if Self.screenIsLocked() {
-            if !engine.isSystemPaused {
-                mutate { $0.pauseForSystem(now: now) }
-            }
-        } else if engine.isSystemPaused {
-            mutate { $0.resumeAfterSystem(now: now) }
-        }
+    private func handleSystemResume() {
+        mutate { $0.resumeAfterSystem(now: now()) }
+    }
 
-        var engine = self.engine
-        let events = engine.tick(now: now)
-        self.engine = engine
+    private func resumeAfterSystemIfUnlocked() {
+        guard !Self.screenIsLocked() else { return }
+        handleSystemResume()
+    }
+
+    private func advanceEngineToNow() {
+        let current = now()
+        var copy = engine
+        let events = copy.tick(now: current, maxStep: scheduledMaxStep)
+        let changed = copy.eye != engine.eye
+            || copy.water != engine.water
+            || copy.pomodoro != engine.pomodoro
+            || copy.pomodoroPhase != engine.pomodoroPhase
+            || copy.completedFocusSessions != engine.completedFocusSessions
+            || !events.isEmpty
+        guard changed else { return }
+
+        engine = copy
+        refreshMenuBarPresentation()
+        updateScheduling()
 
         for event in events {
             handle(event)
+        }
+    }
+
+    private func refreshMenuBarPresentation() {
+        let newSymbol: String
+        let newCountdown: String?
+        if let habit = menuBarHabit {
+            newSymbol = symbol(for: habit)
+            newCountdown = settings.showCountdown
+                ? CountdownFormatter.string(from: timerState(habit).remaining)
+                : nil
+        } else {
+            newSymbol = AppSymbol.idle
+            newCountdown = nil
+        }
+
+        if menuBarSymbol != newSymbol {
+            menuBarSymbol = newSymbol
+        }
+        if menuBarCountdownText != newCountdown {
+            menuBarCountdownText = newCountdown
         }
     }
 
@@ -328,13 +508,31 @@ final class AppState {
     }
 
     private func mutate(_ change: (inout HabitEngine) -> Void) {
+        if case .deadline = scheduleMode, engine.hasRunningTimers && !engine.isSystemPaused {
+            advanceEngineToNow()
+        }
         var copy = engine
+        if !copy.hasRunningTimers {
+            copy.syncClock(to: now())
+        }
         change(&copy)
         engine = copy
+        refreshMenuBarPresentation()
+        updateScheduling()
     }
 
     private func minutesText(_ minutes: Double) -> String {
         "\(Int(minutes.rounded())) min"
+    }
+
+    private nonisolated static func onMain(_ work: @escaping @MainActor () -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated(work)
+        } else {
+            DispatchQueue.main.async {
+                work()
+            }
+        }
     }
 
     private static func screenIsLocked() -> Bool {

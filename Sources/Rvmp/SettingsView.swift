@@ -125,9 +125,6 @@ struct SettingsView: View {
         .onAppear {
             state.refreshLaunchAtLogin()
         }
-        .onChange(of: AppSettings()) { _, _ in
-            state.reloadSettings()
-        }
     }
 
     private var waterPreset: Binding<Double> {

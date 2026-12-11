@@ -20,14 +20,10 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let habit = state.menuBarHabit {
-                Image(systemName: state.symbol(for: habit))
-                if state.settings.showCountdown {
-                    Text(CountdownFormatter.string(from: state.timerState(habit).remaining))
-                        .monospacedDigit()
-                }
-            } else {
-                Image(systemName: AppSymbol.idle)
+            Image(systemName: state.menuBarSymbol)
+            if let countdown = state.menuBarCountdownText {
+                Text(countdown)
+                    .monospacedDigit()
             }
         }
     }
@@ -122,6 +118,12 @@ struct MenuBarView: View {
         }
         .frame(width: 368)
         .padding(.vertical, 4)
+        .onAppear {
+            state.setPopoverOpen(true)
+        }
+        .onDisappear {
+            state.setPopoverOpen(false)
+        }
         .sheet(isPresented: $showCustomStart) {
             CustomStartSheet(state: state)
         }

@@ -15,6 +15,10 @@ let package = Package(
         .testTarget(
             name: "RvmpCoreTests",
             dependencies: ["RvmpCore"]
+        ),
+        .testTarget(
+            name: "RvmpTests",
+            dependencies: ["Rvmp", "RvmpCore"]
         )
     ]
 )
