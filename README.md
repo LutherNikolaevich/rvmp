@@ -35,15 +35,15 @@ The app is an accessory (`LSUIElement`), so it has no Dock icon and no main wind
 
 ## Using the app
 
-The menu bar shows the icon of the next running timer to expire and a countdown such as `07:12`. When every timer is paused it shows an hourglass instead of a frozen countdown. Disable the countdown in Settings if you prefer just the icon.
+The menu bar shows the icon of the next running timer to expire (or a pinned habit if chosen in Settings) and a countdown such as `07:12`. When every timer is paused it shows an hourglass instead of a frozen countdown. Disable the countdown in Settings if you prefer just the icon.
 
 Click the menu bar item to open the popover:
 
 - The app opens paused; nothing starts on launch or login.
-- **Start all** starts every enabled timer from its configured interval. **Custom…** opens a small sheet with one-off Eye, Water, and Focus minutes (1–600) for this run only; those values are not saved.
+- **Start all** starts every enabled timer from its configured interval. **Custom…** opens a small sheet with one-off Eye, Water, and Focus minutes (1–600) for this run only; the sheet remembers your last custom values for convenience without changing your configured intervals.
 - Each row has its own start/pause button and a skip button, so a timer can be started on its own.
 - The eye row also has **Break now**, which shows the overlay immediately.
-- **Pause all** stops every timer and freezes the menu bar countdown.
+- **Pause all** stops every timer and freezes the menu bar countdown. While paused mid-session, the button becomes **Resume all** alongside a **Reset** icon button to return timers to their configured intervals.
 - **Snooze 10m** pushes every enabled timer back by 10 minutes.
 - While the popover is open, **Settings** opens with ⌘, and **Quit** with ⌘Q.
 
@@ -66,6 +66,7 @@ Settings are stored in `UserDefaults` (bundle identifier `com.mcvoid.rvmp`).
 | Auto-start next pomodoro phase | off |
 | Notification sound | on |
 | Show countdown in menu bar | on |
+| Menu bar timer | Next due |
 | Launch at login | off |
 
 The full-screen overlay is a borderless, transparent window at screen-saver level on the display under the mouse. It shows “Look 20 feet away” with a shrinking 20 second ring. Press Esc or click anywhere to dismiss it; otherwise it fades out on its own.

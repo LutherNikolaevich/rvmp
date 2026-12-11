@@ -1,3 +1,4 @@
+import RvmpCore
 import SwiftUI
 
 struct SettingsView: View {
@@ -19,6 +20,7 @@ struct SettingsView: View {
 
     @AppStorage(AppSettings.Key.notificationSound) private var notificationSound = true
     @AppStorage(AppSettings.Key.showCountdown) private var showCountdown = true
+    @AppStorage(AppSettings.Key.menuBarDisplayMode) private var menuBarDisplayMode = MenuBarDisplayMode.nextDue.rawValue
 
     var body: some View {
         Form {
@@ -93,6 +95,12 @@ struct SettingsView: View {
             Section("General") {
                 Toggle("Notification sound", isOn: $notificationSound)
                 Toggle("Show countdown in menu bar", isOn: $showCountdown)
+                Picker("Menu bar timer", selection: $menuBarDisplayMode) {
+                    Text("Next due").tag(MenuBarDisplayMode.nextDue.rawValue)
+                    Text("Eye break").tag(MenuBarDisplayMode.eye.rawValue)
+                    Text("Water").tag(MenuBarDisplayMode.water.rawValue)
+                    Text("Pomodoro").tag(MenuBarDisplayMode.pomodoro.rawValue)
+                }
                 Toggle(
                     "Launch at login",
                     isOn: Binding(
@@ -113,7 +121,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 430, height: 600)
+        .frame(width: 430, height: 630)
         .onAppear {
             state.refreshLaunchAtLogin()
         }

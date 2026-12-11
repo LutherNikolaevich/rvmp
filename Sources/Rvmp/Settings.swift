@@ -16,6 +16,10 @@ struct AppSettings: Equatable, Sendable {
         static let notificationSound = "notificationSound"
         static let showCountdown = "showCountdown"
         static let autoStartNextPhase = "autoStartNextPhase"
+        static let menuBarDisplayMode = "menuBarDisplayMode"
+        static let lastCustomEyeMinutes = "lastCustomEyeMinutes"
+        static let lastCustomWaterMinutes = "lastCustomWaterMinutes"
+        static let lastCustomFocusMinutes = "lastCustomFocusMinutes"
     }
 
     static let waterPresets: [Double] = [30, 45, 60]
@@ -33,6 +37,10 @@ struct AppSettings: Equatable, Sendable {
     var notificationSound: Bool
     var showCountdown: Bool
     var autoStartNextPhase: Bool
+    var menuBarDisplayMode: MenuBarDisplayMode
+    var lastCustomEyeMinutes: Int?
+    var lastCustomWaterMinutes: Int?
+    var lastCustomFocusMinutes: Int?
 
     init(defaults: UserDefaults = .standard) {
         defaults.register(defaults: [
@@ -48,7 +56,8 @@ struct AppSettings: Equatable, Sendable {
             Key.eyeOverlayEnabled: false,
             Key.notificationSound: true,
             Key.showCountdown: true,
-            Key.autoStartNextPhase: false
+            Key.autoStartNextPhase: false,
+            Key.menuBarDisplayMode: MenuBarDisplayMode.nextDue.rawValue
         ])
 
         eyeEnabled = defaults.bool(forKey: Key.eyeEnabled)
@@ -64,6 +73,43 @@ struct AppSettings: Equatable, Sendable {
         notificationSound = defaults.bool(forKey: Key.notificationSound)
         showCountdown = defaults.bool(forKey: Key.showCountdown)
         autoStartNextPhase = defaults.bool(forKey: Key.autoStartNextPhase)
+        let rawMode = defaults.string(forKey: Key.menuBarDisplayMode) ?? MenuBarDisplayMode.nextDue.rawValue
+        menuBarDisplayMode = MenuBarDisplayMode(rawValue: rawMode) ?? .nextDue
+        lastCustomEyeMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomEyeMinutes, defaults: defaults)
+        lastCustomWaterMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomWaterMinutes, defaults: defaults)
+        lastCustomFocusMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomFocusMinutes, defaults: defaults)
+    }
+
+    var initialCustomEyeMinutes: Int {
+        lastCustomEyeMinutes ?? Self.clampCustomMinutes(Int(eyeMinutes.rounded()))
+    }
+
+    var initialCustomWaterMinutes: Int {
+        lastCustomWaterMinutes ?? Self.clampCustomMinutes(Int(waterMinutes.rounded()))
+    }
+
+    var initialCustomFocusMinutes: Int {
+        lastCustomFocusMinutes ?? Self.clampCustomMinutes(Int(focusMinutes.rounded()))
+    }
+
+    static func clampCustomMinutes(_ minutes: Int) -> Int {
+        min(max(minutes, 1), 600)
+    }
+
+    static func saveLastCustomMinutes(
+        eye: Int,
+        water: Int,
+        focus: Int,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(clampCustomMinutes(eye), forKey: Key.lastCustomEyeMinutes)
+        defaults.set(clampCustomMinutes(water), forKey: Key.lastCustomWaterMinutes)
+        defaults.set(clampCustomMinutes(focus), forKey: Key.lastCustomFocusMinutes)
+    }
+
+    private static func savedCustomMinutes(forKey key: String, defaults: UserDefaults) -> Int? {
+        guard let value = defaults.object(forKey: key) as? Int else { return nil }
+        return clampCustomMinutes(value)
     }
 
     var engineConfig: EngineConfig {

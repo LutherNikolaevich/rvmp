@@ -51,6 +51,17 @@ public struct HabitEngine: Sendable {
         return pool.min { state(for: $0).remaining < state(for: $1).remaining }
     }
 
+    public func menuBarHabit(for mode: MenuBarDisplayMode) -> Habit? {
+        guard hasRunningTimers else { return nil }
+        if let pinned = mode.pinnedHabit {
+            let timer = state(for: pinned)
+            if timer.enabled && timer.isRunning {
+                return pinned
+            }
+        }
+        return nextDue
+    }
+
     public func state(for habit: Habit) -> TimerState {
         switch habit {
         case .eye:

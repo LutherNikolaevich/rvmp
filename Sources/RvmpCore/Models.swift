@@ -6,6 +6,26 @@ public enum Habit: String, CaseIterable, Codable, Sendable {
     case pomodoro
 }
 
+public enum MenuBarDisplayMode: String, CaseIterable, Codable, Sendable {
+    case nextDue
+    case eye
+    case water
+    case pomodoro
+
+    public var pinnedHabit: Habit? {
+        switch self {
+        case .nextDue:
+            return nil
+        case .eye:
+            return .eye
+        case .water:
+            return .water
+        case .pomodoro:
+            return .pomodoro
+        }
+    }
+}
+
 public enum PomodoroPhase: String, Codable, Sendable {
     case focus
     case shortBreak

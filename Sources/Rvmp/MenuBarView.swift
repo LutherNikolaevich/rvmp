@@ -20,7 +20,7 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let habit = state.nextDueHabit {
+            if let habit = state.menuBarHabit {
                 Image(systemName: state.symbol(for: habit))
                 if state.settings.showCountdown {
                     Text(CountdownFormatter.string(from: state.timerState(habit).remaining))
@@ -234,11 +234,11 @@ private struct CustomStartSheet: View {
                 }
                 .keyboardShortcut(.cancelAction)
                 Button("Start all") {
-                    state.startAll(customMinutes: [
-                        .eye: Double(clamped(eyeMinutes)),
-                        .water: Double(clamped(waterMinutes)),
-                        .pomodoro: Double(clamped(focusMinutes))
-                    ])
+                    state.startAllWithCustomMinutes(
+                        eye: eyeMinutes,
+                        water: waterMinutes,
+                        focus: focusMinutes
+                    )
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -247,9 +247,9 @@ private struct CustomStartSheet: View {
         .padding(16)
         .frame(width: 280)
         .onAppear {
-            eyeMinutes = Self.minutes(state.settings.eyeMinutes)
-            waterMinutes = Self.minutes(state.settings.waterMinutes)
-            focusMinutes = Self.minutes(state.settings.focusMinutes)
+            eyeMinutes = state.settings.initialCustomEyeMinutes
+            waterMinutes = state.settings.initialCustomWaterMinutes
+            focusMinutes = state.settings.initialCustomFocusMinutes
         }
     }
 
@@ -265,13 +265,5 @@ private struct CustomStartSheet: View {
             Text("min")
                 .foregroundStyle(.secondary)
         }
-    }
-
-    private func clamped(_ value: Int) -> Int {
-        min(max(value, 1), 600)
-    }
-
-    private static func minutes(_ value: Double) -> Int {
-        min(max(Int(value.rounded()), 1), 600)
     }
 }

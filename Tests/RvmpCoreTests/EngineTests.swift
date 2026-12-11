@@ -674,6 +674,35 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.pomodoro.remaining, 25 * 60)
         XCTAssertEqual(engine.completedFocusSessions, 1)
     }
+
+    func testMenuBarHabitReturnsNilWhenAllPaused() {
+        let engine = makeEngine(autostart: false)
+
+        for mode in MenuBarDisplayMode.allCases {
+            XCTAssertNil(engine.menuBarHabit(for: mode))
+        }
+    }
+
+    func testMenuBarHabitPrefersPinnedRunningHabitAndFallsBackToNextDue() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                eyeInterval: 30,
+                waterInterval: 10,
+                focusLength: 20
+            )
+        )
+
+        XCTAssertEqual(engine.menuBarHabit(for: .nextDue), .water)
+        XCTAssertEqual(engine.menuBarHabit(for: .pomodoro), .pomodoro)
+        XCTAssertEqual(engine.menuBarHabit(for: .eye), .eye)
+
+        engine.pause(.pomodoro)
+        XCTAssertEqual(engine.menuBarHabit(for: .pomodoro), .water)
+
+        engine.resume(.pomodoro)
+        engine.setEnabled(false, for: .pomodoro)
+        XCTAssertEqual(engine.menuBarHabit(for: .pomodoro), .water)
+    }
 }
 
 final class CountdownFormatterTests: XCTestCase {

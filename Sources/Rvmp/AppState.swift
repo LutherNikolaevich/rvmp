@@ -38,6 +38,10 @@ final class AppState {
         engine.hasRunningTimers ? engine.nextDue : nil
     }
 
+    var menuBarHabit: Habit? {
+        engine.menuBarHabit(for: settings.menuBarDisplayMode)
+    }
+
     var anyRunning: Bool {
         engine.hasRunningTimers
     }
@@ -105,6 +109,19 @@ final class AppState {
 
     func startAll(customMinutes: [Habit: TimeInterval] = [:]) {
         mutate { $0.startAll(customMinutes: customMinutes) }
+    }
+
+    func startAllWithCustomMinutes(eye: Int, water: Int, focus: Int) {
+        let clampedEye = AppSettings.clampCustomMinutes(eye)
+        let clampedWater = AppSettings.clampCustomMinutes(water)
+        let clampedFocus = AppSettings.clampCustomMinutes(focus)
+        AppSettings.saveLastCustomMinutes(eye: clampedEye, water: clampedWater, focus: clampedFocus)
+        reloadSettings()
+        startAll(customMinutes: [
+            .eye: Double(clampedEye),
+            .water: Double(clampedWater),
+            .pomodoro: Double(clampedFocus)
+        ])
     }
 
     func pauseAll() {
