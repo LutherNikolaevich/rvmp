@@ -62,19 +62,7 @@ final class AppState {
     }
 
     func symbol(for habit: Habit) -> String {
-        switch habit {
-        case .eye:
-            return "eye"
-        case .water:
-            return "drop.fill"
-        case .pomodoro:
-            switch engine.pomodoroPhase {
-            case .focus:
-                return "timer"
-            case .shortBreak, .longBreak:
-                return "cup.and.saucer.fill"
-            }
-        }
+        AppSymbol.habit(habit, pomodoroPhase: engine.pomodoroPhase)
     }
 
     func subtitle(for habit: Habit) -> String {

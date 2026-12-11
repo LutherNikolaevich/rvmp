@@ -1,4 +1,5 @@
 import AppKit
+import RvmpCore
 import SwiftUI
 import UserNotifications
 
@@ -127,7 +128,7 @@ struct NotificationBannerView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "bell.badge.fill")
+            Image(systemName: AppSymbol.notification)
                 .font(.title3)
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 3) {

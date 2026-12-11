@@ -27,7 +27,7 @@ struct MenuBarLabel: View {
                         .monospacedDigit()
                 }
             } else {
-                Image(systemName: "hourglass")
+                Image(systemName: AppSymbol.idle)
             }
         }
     }
@@ -61,14 +61,14 @@ struct MenuBarView: View {
                 } label: {
                     Label(
                         state.anyRunning ? "Pause all" : "Start all",
-                        systemImage: state.anyRunning ? "pause.fill" : "play.fill"
+                        systemImage: state.anyRunning ? AppSymbol.pause : AppSymbol.play
                     )
                 }
 
                 Button {
                     showCustomStart = true
                 } label: {
-                    Label("Custom…", systemImage: "slider.horizontal.3")
+                    Label("Custom…", systemImage: AppSymbol.custom)
                 }
                 .help("Start all with custom durations")
 
@@ -77,14 +77,14 @@ struct MenuBarView: View {
                 Button {
                     state.snoozeAll()
                 } label: {
-                    Label("Snooze 10m", systemImage: "clock.arrow.circlepath")
+                    Label("Snooze 10m", systemImage: AppSymbol.snooze)
                 }
 
                 Button {
                     NSApp.activate(ignoringOtherApps: true)
                     openSettings()
                 } label: {
-                    Image(systemName: "gearshape")
+                    Image(systemName: AppSymbol.settings)
                 }
                 .keyboardShortcut(",", modifiers: .command)
                 .help("Settings (⌘,)")
@@ -92,7 +92,7 @@ struct MenuBarView: View {
                 Button {
                     NSApp.terminate(nil)
                 } label: {
-                    Image(systemName: "power")
+                    Image(systemName: AppSymbol.quit)
                 }
                 .keyboardShortcut("q", modifiers: .command)
                 .help("Quit (⌘Q)")
@@ -154,7 +154,7 @@ private struct HabitRow: View {
                 Button {
                     state.toggle(habit)
                 } label: {
-                    Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
+                    Image(systemName: timer.isRunning ? AppSymbol.pause : AppSymbol.play)
                 }
                 .help(timer.isRunning ? "Pause" : "Start")
                 .disabled(!timer.enabled)
@@ -162,7 +162,7 @@ private struct HabitRow: View {
                 Button {
                     state.skip(habit)
                 } label: {
-                    Image(systemName: "forward.end.fill")
+                    Image(systemName: AppSymbol.skip)
                 }
                 .help("Skip")
                 .disabled(!timer.enabled)
@@ -171,7 +171,7 @@ private struct HabitRow: View {
                     Button {
                         state.breakNow()
                     } label: {
-                        Image(systemName: "eye.fill")
+                        Image(systemName: AppSymbol.breakNow)
                     }
                     .help("Break now")
                     .disabled(!timer.enabled)
