@@ -41,6 +41,16 @@ func writePidFile() -> Bool {
     }
 }
 
+func removePidFileIfOwned() {
+    guard let data = try? Data(contentsOf: RVMPPaths.pidFileURL),
+          let text = String(data: data, encoding: .utf8),
+          let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+          pid == getpid() else {
+        return
+    }
+    try? FileManager.default.removeItem(at: RVMPPaths.pidFileURL)
+}
+
 func connectToSocket() -> Int32? {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { return nil }
@@ -74,7 +84,7 @@ func writeAll(_ data: Data, to fd: Int32) -> Bool {
         guard let base = raw.baseAddress else { return false }
         var offset = 0
         while offset < raw.count {
-            let count = write(fd, base.advanced(by: offset), raw.count - offset)
+            let count = send(fd, base.advanced(by: offset), raw.count - offset, MSG_NOSIGNAL)
             if count > 0 {
                 offset += count
             } else if count < 0 && errno == EINTR {
@@ -137,7 +147,7 @@ func daemonize() {
         print("rvmp is already running")
         exit(0)
     }
-    try? FileManager.default.removeItem(at: RVMPPaths.pidFileURL)
+    _ = CLIConfig.load()
     do {
         try FileManager.default.createDirectory(
             at: RVMPPaths.supportDirectory,
@@ -172,10 +182,45 @@ func daemonize() {
     }
 }
 
+func installSignalHandlers(server: ControlServer, session: Session) -> [DispatchSourceSignal] {
+    var sources: [DispatchSourceSignal] = []
+    for name in [SIGTERM, SIGINT] {
+        _ = signal(name, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: name, queue: .main)
+        source.setEventHandler {
+            server.stop()
+            session.shutdown()
+            removePidFileIfOwned()
+            exit(0)
+        }
+        source.resume()
+        sources.append(source)
+    }
+    return sources
+}
+
 func runForeground(daemon: Bool) {
-    _ = signal(SIGPIPE, SIG_IGN)
     if daemon {
         _ = setsid()
+    }
+    do {
+        try FileManager.default.createDirectory(
+            at: RVMPPaths.supportDirectory,
+            withIntermediateDirectories: true
+        )
+    } catch {
+        print("rvmp failed to start")
+        exit(1)
+    }
+    let lockFD = RVMPPaths.lockFileURL.path.withCString { open($0, O_CREAT | O_RDWR, 0o644) }
+    guard lockFD >= 0 else {
+        print("rvmp failed to start")
+        exit(1)
+    }
+    if flock(lockFD, LOCK_EX | LOCK_NB) != 0 {
+        close(lockFD)
+        print("rvmp is already running")
+        exit(0)
     }
     let config = CLIConfig.load()
     let session = Session(config: config)
@@ -187,7 +232,7 @@ func runForeground(daemon: Bool) {
             },
             onStop: {
                 session.shutdown()
-                try? FileManager.default.removeItem(at: RVMPPaths.pidFileURL)
+                removePidFileIfOwned()
                 exit(0)
             }
         )
@@ -200,18 +245,26 @@ func runForeground(daemon: Bool) {
         print("rvmp failed to start")
         exit(1)
     }
+    let signalSources = installSignalHandlers(server: server, session: session)
     session.start()
     server.start()
     _ = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in }
-    RunLoop.main.run()
+    withExtendedLifetime(lockFD) {
+        withExtendedLifetime(signalSources) {
+            RunLoop.main.run()
+        }
+    }
 }
 
 func runSnooze(_ rawMinutes: String?) {
     let minutes: String
     if let rawMinutes {
-        guard let value = Double(rawMinutes), value >= 0 else {
-            print("error: unknown command")
-            exit(1)
+        guard let value = Double(rawMinutes),
+              value.isFinite,
+              value >= 1,
+              value <= 1440 else {
+            print("error: snooze expects minutes between 1 and 1440")
+            exit(2)
         }
         minutes = rawMinutes
     } else {
@@ -226,39 +279,69 @@ func printUsage() {
     print("usage: rvmp start [--foreground] | status | pause | resume | stop | snooze [minutes]")
 }
 
+_ = signal(SIGPIPE, SIG_IGN)
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard let command = arguments.first else {
-    daemonize()
-    exit(0)
+    printUsage()
+    exit(2)
 }
 
 switch command {
 case "start":
     let flags = Array(arguments.dropFirst())
-    if flags.contains("--foreground") {
-        runForeground(daemon: flags.contains("--daemon"))
-    } else {
+    switch flags {
+    case []:
         daemonize()
+    case ["--foreground"]:
+        runForeground(daemon: false)
+    case ["--foreground", "--daemon"], ["--daemon", "--foreground"]:
+        runForeground(daemon: true)
+    default:
+        printUsage()
+        exit(2)
     }
 case "status":
+    guard arguments.count == 1 else {
+        printUsage()
+        exit(2)
+    }
+    _ = CLIConfig.load()
     if !sendCommand("status") {
         exit(1)
     }
 case "pause":
+    guard arguments.count == 1 else {
+        printUsage()
+        exit(2)
+    }
     if !sendCommand("pause") {
         exit(1)
     }
 case "resume":
+    guard arguments.count == 1 else {
+        printUsage()
+        exit(2)
+    }
     if !sendCommand("resume") {
         exit(1)
     }
 case "stop":
+    guard arguments.count == 1 else {
+        printUsage()
+        exit(2)
+    }
     if !sendCommand("stop") {
         exit(1)
     }
 case "snooze":
-    runSnooze(arguments.dropFirst().first)
+    let rest = Array(arguments.dropFirst())
+    guard rest.count <= 1 else {
+        printUsage()
+        exit(2)
+    }
+    runSnooze(rest.first)
 default:
     printUsage()
-    exit(1)
+    exit(2)
 }

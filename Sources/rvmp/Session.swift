@@ -53,7 +53,6 @@ final class Session: @unchecked Sendable {
             distributedCenter.removeObserver(token)
         }
         distributedObservers = []
-        try? FileManager.default.removeItem(at: RVMPPaths.pidFileURL)
     }
 
     func handle(_ command: String) -> ControlReply {
@@ -82,10 +81,13 @@ final class Session: @unchecked Sendable {
             let minutes: Double
             if parts.count == 1 {
                 minutes = 10
-            } else if let value = Double(parts[1]), value >= 0 {
+            } else if let value = Double(parts[1]),
+                      value.isFinite,
+                      value >= 1,
+                      value <= 1440 {
                 minutes = value
             } else {
-                return ControlReply(text: "error: unknown command", shouldStop: false)
+                return ControlReply(text: "error: invalid minutes", shouldStop: false)
             }
             engine.snoozeAll(by: minutes * 60)
             return ControlReply(text: "ok", shouldStop: false)

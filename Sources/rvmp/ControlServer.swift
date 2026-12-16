@@ -17,6 +17,10 @@ enum RVMPPaths {
         supportDirectory.appendingPathComponent("rvmp.pid")
     }
 
+    static var lockFileURL: URL {
+        supportDirectory.appendingPathComponent("rvmp.lock")
+    }
+
     static var logFileURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library")
@@ -40,6 +44,8 @@ final class ControlServer: @unchecked Sendable {
     private let onStop: @Sendable () -> Void
     private var serverFD: Int32 = -1
     private var readSource: DispatchSourceRead?
+    private var sourceResumed = false
+    private static let maxCommandSize = 1024
 
     init(
         handler: @escaping CommandHandler,
@@ -93,13 +99,20 @@ final class ControlServer: @unchecked Sendable {
     }
 
     func start() {
+        guard !sourceResumed else { return }
+        sourceResumed = true
         readSource?.resume()
     }
 
     func stop() {
         guard let source = readSource else { return }
         readSource = nil
-        source.cancel()
+        if sourceResumed {
+            source.cancel()
+        } else {
+            source.resume()
+            source.cancel()
+        }
         _ = socketPath.withCString { unlink($0) }
     }
 
@@ -107,6 +120,10 @@ final class ControlServer: @unchecked Sendable {
         let clientFD = accept(serverFD, nil, nil)
         guard clientFD >= 0 else { return }
         defer { close(clientFD) }
+        var timeout = timeval(tv_sec: 2, tv_usec: 0)
+        let timeoutSize = socklen_t(MemoryLayout<timeval>.size)
+        _ = setsockopt(clientFD, SOL_SOCKET, SO_RCVTIMEO, &timeout, timeoutSize)
+        _ = setsockopt(clientFD, SOL_SOCKET, SO_SNDTIMEO, &timeout, timeoutSize)
         guard let line = readLine(from: clientFD) else { return }
         let reply = handler(line)
         send(reply.text + "\n", to: clientFD)
@@ -119,10 +136,11 @@ final class ControlServer: @unchecked Sendable {
     private func readLine(from fd: Int32) -> String? {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 512)
-        while data.count < 4096 {
+        while data.count < Self.maxCommandSize {
+            let remaining = Self.maxCommandSize - data.count
             let count = buffer.withUnsafeMutableBytes { raw -> Int in
                 guard let base = raw.baseAddress else { return 0 }
-                return recv(fd, base, raw.count, 0)
+                return recv(fd, base, min(raw.count, remaining), 0)
             }
             if count > 0 {
                 data.append(contentsOf: buffer[0..<count])

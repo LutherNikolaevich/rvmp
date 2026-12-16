@@ -31,7 +31,7 @@ rvmp start                  # start the background daemon
 rvmp status                 # print the current countdown line
 rvmp pause                  # freeze all running timers
 rvmp resume                 # resume paused timers
-rvmp snooze [minutes]       # push enabled timers back by minutes (default 10)
+rvmp snooze [minutes]       # push enabled timers back by minutes (1–1440, default 10)
 rvmp stop                   # exit the daemon and remove its pid file and socket
 ```
 

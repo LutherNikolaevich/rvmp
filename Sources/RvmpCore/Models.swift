@@ -106,7 +106,14 @@ public struct EngineConfig: Equatable, Sendable {
 
 public enum CountdownFormatter {
     public static func string(from seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds.rounded(.up)))
+        let safeSeconds: TimeInterval
+        if seconds.isFinite && seconds > 0 {
+            safeSeconds = seconds
+        } else {
+            safeSeconds = 0
+        }
+        let rounded = safeSeconds.rounded(.up)
+        let total = rounded >= Double(Int.max) ? Int.max : Int(rounded)
         if total >= 3600 {
             return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
         }

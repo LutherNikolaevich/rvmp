@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import RvmpCore
 
@@ -35,26 +36,77 @@ struct CLIConfig: Codable, Equatable, Sendable {
 
     static func load() -> CLIConfig {
         let url = configURL
-        if let data = try? Data(contentsOf: url),
-           let config = try? JSONDecoder().decode(CLIConfig.self, from: data) {
+        let path = url.path
+        if !FileManager.default.fileExists(atPath: path) {
+            let config = CLIConfig()
+            do {
+                try save(config)
+            } catch {
+                print("error: \(path): \(error.localizedDescription)")
+                exit(1)
+            }
             return config
         }
-        let config = CLIConfig()
-        save(config)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            print("error: \(path): \(error.localizedDescription)")
+            exit(1)
+        }
+        let config: CLIConfig
+        do {
+            config = try JSONDecoder().decode(CLIConfig.self, from: data)
+        } catch {
+            print("error: \(path): \(error.localizedDescription)")
+            exit(1)
+        }
+        do {
+            try validate(config)
+        } catch {
+            print("error: \(path): \(error.localizedDescription)")
+            exit(1)
+        }
         return config
     }
 
-    static func save(_ config: CLIConfig) {
+    static func save(_ config: CLIConfig) throws {
         let url = configURL
-        do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(config)
-            try data.write(to: url, options: .atomic)
-        } catch {}
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(config)
+        try data.write(to: url, options: .atomic)
+    }
+
+    private static func validate(_ config: CLIConfig) throws {
+        try validateInterval(config.eyeInterval, name: "eyeInterval")
+        try validateInterval(config.waterInterval, name: "waterInterval")
+        try validateInterval(config.focusLength, name: "focusLength")
+        try validateInterval(config.shortBreakLength, name: "shortBreakLength")
+        try validateInterval(config.longBreakLength, name: "longBreakLength")
+        guard config.longBreakEvery >= 1 else {
+            throw CLIConfigError.invalidValue("longBreakEvery must be at least 1")
+        }
+    }
+
+    private static func validateInterval(_ value: Double, name: String) throws {
+        guard value.isFinite && value > 0 else {
+            throw CLIConfigError.invalidValue("\(name) must be a finite number greater than 0")
+        }
+    }
+}
+
+enum CLIConfigError: LocalizedError {
+    case invalidValue(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidValue(let message):
+            return message
+        }
     }
 }
