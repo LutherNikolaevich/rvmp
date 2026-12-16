@@ -4,7 +4,6 @@ A small macOS terminal app for habit timers:
 
 - **Eye break** — the 20-20-20 rule. Every 20 minutes, look 20 feet away for 20 seconds.
 - **Water** — a sip reminder every 45 minutes.
-- **Pomodoro** — 25 minute focus, 5 minute short break, and a 15 minute long break after every 4 completed focus sessions. The next phase can start automatically or wait to be resumed.
 
 No accounts, no network, no telemetry. State and settings stay on the machine.
 
@@ -38,7 +37,7 @@ rvmp stop                   # exit the daemon and remove its pid file and socket
 `rvmp status` prints one line such as:
 
 ```text
-eye 19:42   water 44:12   pomodoro focus 24:50
+eye 19:42   water 44:12
 ```
 
 Disabled timers are omitted, and `  [paused]` is appended when no timer is running.
@@ -51,15 +50,9 @@ On first run, `rvmp` creates `~/.config/rvmp/config.json` with these defaults:
 
 ```json
 {
-  "autoStartNextPhase": false,
   "eyeEnabled": true,
   "eyeInterval": 1200,
-  "focusLength": 1500,
-  "longBreakEvery": 4,
-  "longBreakLength": 900,
   "notificationSound": true,
-  "pomodoroEnabled": true,
-  "shortBreakLength": 300,
   "waterEnabled": true,
   "waterInterval": 2700
 }
@@ -71,12 +64,6 @@ On first run, `rvmp` creates `~/.config/rvmp/config.json` with these defaults:
 | `eyeInterval` | `1200` | Eye break interval in seconds (20 minutes) |
 | `waterEnabled` | `true` | Enable the water reminder |
 | `waterInterval` | `2700` | Water reminder interval in seconds (45 minutes) |
-| `pomodoroEnabled` | `true` | Enable the pomodoro timer |
-| `focusLength` | `1500` | Focus phase length in seconds (25 minutes) |
-| `shortBreakLength` | `300` | Short break length in seconds (5 minutes) |
-| `longBreakLength` | `900` | Long break length in seconds (15 minutes) |
-| `longBreakEvery` | `4` | Completed focus sessions between long breaks |
-| `autoStartNextPhase` | `false` | Start the next pomodoro phase automatically |
 | `notificationSound` | `true` | Print the terminal bell with notifications |
 
 Changes take effect the next time the daemon starts.
@@ -113,6 +100,6 @@ The agent runs `__BIN_PATH__ start --foreground --daemon` with `RunAtLoad` enabl
 
 ## Architecture
 
-- `Sources/RvmpCore/` — pure Foundation logic with no AppKit or SwiftUI. `Models.swift` holds habits, pomodoro phases, events, timer state, configuration, and countdown formatting. `Engine.swift` is a value-type state machine that receives absolute dates through `tick(now:)` and returns due events.
+- `Sources/RvmpCore/` — pure Foundation logic with no AppKit or SwiftUI. `Models.swift` holds habits, events, timer state, configuration, and countdown formatting. `Engine.swift` is a value-type state machine that receives absolute dates through `tick(now:)` and returns due events.
 - `Sources/rvmp/` — the command-line shell: `Config.swift` loads and saves JSON settings, `Session.swift` owns the engine and 1 second timer loop plus system pause/resume observers, `ControlServer.swift` serves the Unix socket protocol, `Notifier.swift` sends osascript notifications, and `main.swift` handles commands and daemonizing.
 - `Tests/RvmpCoreTests/` — XCTest coverage for the engine and symbols.

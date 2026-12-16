@@ -1,8 +1,6 @@
 public enum AppSymbol {
     public static let eye = "eye.fill"
     public static let water = "drop.fill"
-    public static let focus = "stopwatch.fill"
-    public static let restBreak = "cup.and.saucer.fill"
     public static let onboarding = "sparkles"
 
     public static let idle = "hourglass.bottomhalf.filled"
@@ -18,7 +16,7 @@ public enum AppSymbol {
     public static let more = "ellipsis"
 
     public static let all: [String] = [
-        eye, water, focus, restBreak, onboarding,
+        eye, water, onboarding,
         idle, play, pause, skip, reset,
         custom, snooze, settings, quit, notification, more
     ]
@@ -29,24 +27,15 @@ public enum AppSymbol {
             return eye
         case .water:
             return water
-        case .pomodoro:
-            return focus
         }
     }
 
-    public static func habit(_ habit: Habit, pomodoroPhase: PomodoroPhase = .focus) -> String {
+    public static func habit(_ habit: Habit) -> String {
         switch habit {
         case .eye:
             return eye
         case .water:
             return water
-        case .pomodoro:
-            switch pomodoroPhase {
-            case .focus:
-                return focus
-            case .shortBreak, .longBreak:
-                return restBreak
-            }
         }
     }
 }

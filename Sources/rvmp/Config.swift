@@ -7,12 +7,6 @@ struct CLIConfig: Codable, Equatable, Sendable {
     var eyeInterval: TimeInterval = 1200
     var waterEnabled = true
     var waterInterval: TimeInterval = 2700
-    var pomodoroEnabled = true
-    var focusLength: TimeInterval = 1500
-    var shortBreakLength: TimeInterval = 300
-    var longBreakLength: TimeInterval = 900
-    var longBreakEvery = 4
-    var autoStartNextPhase = false
     var notificationSound = true
 
     static var configURL: URL {
@@ -25,12 +19,7 @@ struct CLIConfig: Codable, Equatable, Sendable {
     var engineConfig: EngineConfig {
         EngineConfig(
             eyeInterval: eyeInterval,
-            waterInterval: waterInterval,
-            focusLength: focusLength,
-            shortBreakLength: shortBreakLength,
-            longBreakLength: longBreakLength,
-            longBreakEvery: longBreakEvery,
-            autoStartNextPhase: autoStartNextPhase
+            waterInterval: waterInterval
         )
     }
 
@@ -85,12 +74,6 @@ struct CLIConfig: Codable, Equatable, Sendable {
     private static func validate(_ config: CLIConfig) throws {
         try validateInterval(config.eyeInterval, name: "eyeInterval")
         try validateInterval(config.waterInterval, name: "waterInterval")
-        try validateInterval(config.focusLength, name: "focusLength")
-        try validateInterval(config.shortBreakLength, name: "shortBreakLength")
-        try validateInterval(config.longBreakLength, name: "longBreakLength")
-        guard config.longBreakEvery >= 1 else {
-            throw CLIConfigError.invalidValue("longBreakEvery must be at least 1")
-        }
     }
 
     private static func validateInterval(_ value: Double, name: String) throws {

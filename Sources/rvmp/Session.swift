@@ -21,7 +21,6 @@ final class Session: @unchecked Sendable {
         var engine = HabitEngine(config: config.engineConfig, now: Date(), autostart: true)
         engine.setEnabled(config.eyeEnabled, for: .eye)
         engine.setEnabled(config.waterEnabled, for: .water)
-        engine.setEnabled(config.pomodoroEnabled, for: .pomodoro)
         self.engine = engine
         self.notifier = Notifier(sound: config.notificationSound)
     }
@@ -127,25 +126,11 @@ final class Session: @unchecked Sendable {
         if engine.water.enabled {
             parts.append("water \(CountdownFormatter.string(from: engine.water.remaining))")
         }
-        if engine.pomodoro.enabled {
-            parts.append("pomodoro \(phaseLabel(engine.pomodoroPhase)) \(CountdownFormatter.string(from: engine.pomodoro.remaining))")
-        }
         var line = parts.joined(separator: "   ")
         if !engine.hasRunningTimers {
             line += "  [paused]"
         }
         return line
-    }
-
-    private func phaseLabel(_ phase: PomodoroPhase) -> String {
-        switch phase {
-        case .focus:
-            return "focus"
-        case .shortBreak:
-            return "short break"
-        case .longBreak:
-            return "long break"
-        }
     }
 
     private func describe(_ event: HabitEvent) -> (title: String, body: String) {
@@ -154,13 +139,6 @@ final class Session: @unchecked Sendable {
             return ("Eye break", "Look 20 feet away for 20 seconds.")
         case .waterDue:
             return ("Water", "Time to drink some water.")
-        case .pomodoroPhaseEnded(let phase):
-            switch phase {
-            case .focus:
-                return ("Pomodoro", "Focus session complete.")
-            case .shortBreak, .longBreak:
-                return ("Pomodoro", "Break complete.")
-            }
         }
     }
 
