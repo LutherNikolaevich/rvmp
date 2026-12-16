@@ -26,13 +26,31 @@ Override the install location with `make install PREFIX=/usr/local/bin`.
 `rvmp start` launches the timer session as a background daemon and prints `rvmp started`. If a daemon is already running it prints `rvmp is already running`. Timers start running from their configured intervals.
 
 ```sh
+rvmp                        # start the daemon, or print status if it is already running
 rvmp start                  # start the background daemon
 rvmp status                 # print the current countdown line
 rvmp pause                  # freeze all running timers
 rvmp resume                 # resume paused timers
 rvmp snooze [minutes]       # push enabled timers back by minutes (1–1440, default 10)
 rvmp stop                   # exit the daemon and remove its pid file and socket
+rvmp restart                # stop and relaunch the daemon, or start it if not running
 ```
+
+The same commands accept short flags:
+
+| Flag | Command |
+| --- | --- |
+| `-s` | `start` |
+| `-i` | `status` |
+| `-p` | `pause` |
+| `-u` | `resume` |
+| `-x` | `stop` |
+| `-r` | `restart` |
+| `-z [minutes]` | `snooze [minutes]` |
+
+`rvmp restart` loads the current config and resets timer countdowns. If no daemon is running, it starts one.
+
+Shell completion for zsh is installed with `make completion`, which copies `scripts/_rvmp` to `~/.zsh/completions/_rvmp`. Add `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc` before `compinit` if it is not already there.
 
 `rvmp status` prints one line such as:
 
