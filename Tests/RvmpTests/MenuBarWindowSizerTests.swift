@@ -4,7 +4,7 @@ import Foundation
 import Observation
 import SwiftUI
 import XCTest
-@testable import Rvmp
+@testable import RvmpApp
 
 @MainActor
 @Observable

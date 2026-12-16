@@ -1,7 +1,7 @@
 import Foundation
 import RvmpCore
 import XCTest
-@testable import Rvmp
+@testable import RvmpApp
 
 @MainActor
 final class ModularOnboardingTests: XCTestCase {
