@@ -8,22 +8,17 @@ let package = Package(
     ],
     targets: [
         .target(name: "RvmpCore"),
-        .target(name: "AutoClickerCore"),
         .executableTarget(
             name: "Rvmp",
-            dependencies: ["RvmpCore", "AutoClickerCore"]
+            dependencies: ["RvmpCore"]
         ),
         .testTarget(
             name: "RvmpCoreTests",
             dependencies: ["RvmpCore"]
         ),
         .testTarget(
-            name: "AutoClickerCoreTests",
-            dependencies: ["AutoClickerCore"]
-        ),
-        .testTarget(
             name: "RvmpTests",
-            dependencies: ["Rvmp", "RvmpCore", "AutoClickerCore"]
+            dependencies: ["Rvmp", "RvmpCore"]
         )
     ]
 )

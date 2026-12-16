@@ -1,6 +1,4 @@
 import AppKit
-import ApplicationServices
-import AutoClickerCore
 import CoreGraphics
 import Foundation
 import Observation
@@ -26,8 +24,6 @@ final class AppState {
     private(set) var isPopoverOpen: Bool = false
 
     let notifications = NotificationManager()
-    let eyeOverlay = EyeBreakOverlayController()
-    let autoClicker: AutoClickerController
     let onboarding = OnboardingWindowController()
 
     private let defaults: UserDefaults
@@ -52,9 +48,6 @@ final class AppState {
         distributedCenter: NotificationCenter = DistributedNotificationCenter.default(),
         observeWorkspace: Bool = true,
         configureNotifications: Bool = true,
-        configureHotkeys: Bool = true,
-        autoClickerPoster: EventPosting = CGEventPoster(),
-        accessibilityTrustCheck: @escaping () -> Bool = { AXIsProcessTrusted() },
         now: @escaping () -> Date = Date.init
     ) {
         self.defaults = defaults
@@ -67,19 +60,9 @@ final class AppState {
         let settings = AppSettings(defaults: defaults)
         self.settings = settings
         self.engine = HabitEngine(config: settings.engineConfig, now: now(), autostart: false)
-        self.autoClicker = AutoClickerController(
-            defaults: defaults,
-            poster: autoClickerPoster,
-            trustCheck: accessibilityTrustCheck,
-            enableHotkeys: configureHotkeys
-        )
-        self.autoClicker.onStateChange = { [weak self] in
-            self?.refreshMenuBarPresentation()
-        }
 
         refreshLaunchAtLogin()
         mutate { applyEnabledState(to: &$0, from: settings) }
-        autoClicker.setEnabled(settings.autoClickerEnabled)
         if Self.screenIsLocked() {
             mutate { $0.pauseForSystem(now: now()) }
         }
@@ -182,12 +165,11 @@ final class AppState {
         onboarding.show(state: self)
     }
 
-    func completeOnboarding(eye: Bool, water: Bool, pomodoro: Bool, autoClicker: Bool) {
+    func completeOnboarding(eye: Bool, water: Bool, pomodoro: Bool) {
         AppSettings.saveFeatureSelection(
             eye: eye,
             water: water,
             pomodoro: pomodoro,
-            autoClicker: autoClicker,
             markOnboardingComplete: true,
             defaults: defaults
         )
@@ -260,14 +242,13 @@ final class AppState {
         self.engine = copy
         refreshMenuBarPresentation()
         updateScheduling()
-        handle(event, forceOverlay: true)
+        handle(event)
     }
 
     func reloadSettings() {
         let updated = AppSettings(defaults: defaults)
         guard updated != settings else { return }
         settings = updated
-        autoClicker.setEnabled(updated.autoClickerEnabled)
         mutate {
             $0.apply(updated.engineConfig)
             applyEnabledState(to: &$0, from: updated)
@@ -318,7 +299,6 @@ final class AppState {
             self.defaultsObserver = nil
         }
 
-        autoClicker.invalidate()
         onboarding.close()
     }
 
@@ -472,7 +452,6 @@ final class AppState {
     }
 
     private func handleSystemPause() {
-        autoClicker.stop()
         mutate { $0.pauseForSystem(now: now()) }
     }
 
@@ -514,12 +493,6 @@ final class AppState {
             newCountdown = settings.showCountdown
                 ? CountdownFormatter.string(from: timerState(habit).remaining)
                 : nil
-        } else if settings.autoClickerEnabled && autoClicker.isRunning {
-            newSymbol = AppSymbol.autoClicker
-            newCountdown = settings.showCountdown ? "\(autoClicker.actionCount)" : nil
-        } else if settings.autoClickerEnabled && !anyEnabled {
-            newSymbol = AppSymbol.autoClicker
-            newCountdown = nil
         } else {
             newSymbol = AppSymbol.idle
             newCountdown = nil
@@ -533,7 +506,7 @@ final class AppState {
         }
     }
 
-    private func handle(_ event: HabitEvent, forceOverlay: Bool = false) {
+    private func handle(_ event: HabitEvent) {
         let sound = settings.notificationSound
         switch event {
         case .eyeDue:
@@ -542,9 +515,6 @@ final class AppState {
                 body: "Look 20 feet away for 20 seconds.",
                 sound: sound
             )
-            if forceOverlay || settings.eyeOverlayEnabled {
-                eyeOverlay.show(duration: 20)
-            }
 
         case .waterDue:
             sendNotification(

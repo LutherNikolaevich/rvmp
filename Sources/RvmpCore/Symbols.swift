@@ -3,10 +3,6 @@ public enum AppSymbol {
     public static let water = "drop.fill"
     public static let focus = "stopwatch.fill"
     public static let restBreak = "cup.and.saucer.fill"
-    public static let autoClicker = "cursorarrow.click.2"
-    public static let stop = "stop.fill"
-    public static let pickLocation = "scope"
-    public static let accessibility = "hand.raised.fill"
     public static let onboarding = "sparkles"
 
     public static let idle = "hourglass.bottomhalf.filled"
@@ -22,8 +18,7 @@ public enum AppSymbol {
     public static let more = "ellipsis"
 
     public static let all: [String] = [
-        eye, water, focus, restBreak, autoClicker,
-        stop, pickLocation, accessibility, onboarding,
+        eye, water, focus, restBreak, onboarding,
         idle, play, pause, skip, reset,
         custom, snooze, settings, quit, notification, more
     ]
@@ -36,8 +31,6 @@ public enum AppSymbol {
             return water
         case .pomodoro:
             return focus
-        case .autoClicker:
-            return autoClicker
         }
     }
 

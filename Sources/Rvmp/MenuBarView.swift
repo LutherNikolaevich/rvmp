@@ -51,18 +51,6 @@ struct MenuBarView: View {
                     }
                 }
                 .padding(.horizontal, 6)
-
-                if state.settings.autoClickerEnabled {
-                    if !enabledHabits.isEmpty {
-                        Divider()
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 4)
-                    }
-                    AutoClickerSection(
-                        controller: state.autoClicker,
-                        initiallyExpanded: enabledHabits.isEmpty
-                    )
-                }
             }
 
             Divider()

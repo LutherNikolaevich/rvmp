@@ -27,7 +27,7 @@ app: build
 		echo "Signing $(APP_BUNDLE) with $(SIGN_IDENTITY)"; \
 		codesign --force --deep -s "$(SIGN_IDENTITY)" "$(APP_BUNDLE)"; \
 	else \
-		echo "Warning: ad-hoc signing $(APP_BUNDLE) (Accessibility permission resets on rebuild). Create a 'Rvmp Dev' Code Signing cert or pass SIGN_IDENTITY."; \
+		echo "Warning: ad-hoc signing $(APP_BUNDLE). Create a 'Rvmp Dev' Code Signing cert or pass SIGN_IDENTITY."; \
 		codesign --force --deep -s - "$(APP_BUNDLE)"; \
 	fi
 

@@ -13,7 +13,6 @@ struct AppSettings: Equatable, Sendable {
         static let shortBreakMinutes = "shortBreakMinutes"
         static let longBreakMinutes = "longBreakMinutes"
         static let longBreakEvery = "longBreakEvery"
-        static let eyeOverlayEnabled = "eyeOverlayEnabled"
         static let notificationSound = "notificationSound"
         static let showCountdown = "showCountdown"
         static let autoStartNextPhase = "autoStartNextPhase"
@@ -21,25 +20,6 @@ struct AppSettings: Equatable, Sendable {
         static let lastCustomEyeMinutes = "lastCustomEyeMinutes"
         static let lastCustomWaterMinutes = "lastCustomWaterMinutes"
         static let lastCustomFocusMinutes = "lastCustomFocusMinutes"
-        static let autoClickerEnabled = "autoClickerEnabled"
-        static let autoClickerMode = "autoClickerMode"
-        static let autoClickerMouseButton = "autoClickerMouseButton"
-        static let autoClickerClickType = "autoClickerClickType"
-        static let autoClickerMouseIntervalMs = "autoClickerMouseIntervalMs"
-        static let autoClickerUsesFixedPosition = "autoClickerUsesFixedPosition"
-        static let autoClickerFixedX = "autoClickerFixedX"
-        static let autoClickerFixedY = "autoClickerFixedY"
-        static let autoClickerMouseRepeatsForever = "autoClickerMouseRepeatsForever"
-        static let autoClickerMouseRepeatCount = "autoClickerMouseRepeatCount"
-        static let autoClickerKeyCode = "autoClickerKeyCode"
-        static let autoClickerUseCommand = "autoClickerUseCommand"
-        static let autoClickerUseOption = "autoClickerUseOption"
-        static let autoClickerUseControl = "autoClickerUseControl"
-        static let autoClickerUseShift = "autoClickerUseShift"
-        static let autoClickerKeyIntervalMs = "autoClickerKeyIntervalMs"
-        static let autoClickerKeyRepeatsForever = "autoClickerKeyRepeatsForever"
-        static let autoClickerKeyRepeatCount = "autoClickerKeyRepeatCount"
-        static let autoClickerStartDelaySeconds = "autoClickerStartDelaySeconds"
     }
 
     enum Default {
@@ -53,12 +33,10 @@ struct AppSettings: Equatable, Sendable {
         static let shortBreakMinutes = 5.0
         static let longBreakMinutes = 15.0
         static let longBreakEvery = 4
-        static let eyeOverlayEnabled = false
         static let notificationSound = true
         static let showCountdown = true
         static let autoStartNextPhase = false
         static let menuBarDisplayMode = MenuBarDisplayMode.nextDue.rawValue
-        static let autoClickerEnabled = false
     }
 
     static let waterPresets: [Double] = [30, 45, 60]
@@ -73,7 +51,6 @@ struct AppSettings: Equatable, Sendable {
     var shortBreakMinutes: Double
     var longBreakMinutes: Double
     var longBreakEvery: Int
-    var eyeOverlayEnabled: Bool
     var notificationSound: Bool
     var showCountdown: Bool
     var autoStartNextPhase: Bool
@@ -81,7 +58,6 @@ struct AppSettings: Equatable, Sendable {
     var lastCustomEyeMinutes: Int?
     var lastCustomWaterMinutes: Int?
     var lastCustomFocusMinutes: Int?
-    var autoClickerEnabled: Bool
 
     static func registerDefaults(in defaults: UserDefaults = .standard) {
         defaults.register(defaults: [
@@ -95,12 +71,10 @@ struct AppSettings: Equatable, Sendable {
             Key.shortBreakMinutes: Default.shortBreakMinutes,
             Key.longBreakMinutes: Default.longBreakMinutes,
             Key.longBreakEvery: Default.longBreakEvery,
-            Key.eyeOverlayEnabled: Default.eyeOverlayEnabled,
             Key.notificationSound: Default.notificationSound,
             Key.showCountdown: Default.showCountdown,
             Key.autoStartNextPhase: Default.autoStartNextPhase,
-            Key.menuBarDisplayMode: Default.menuBarDisplayMode,
-            Key.autoClickerEnabled: Default.autoClickerEnabled
+            Key.menuBarDisplayMode: Default.menuBarDisplayMode
         ])
     }
 
@@ -115,7 +89,6 @@ struct AppSettings: Equatable, Sendable {
         shortBreakMinutes = Self.double(forKey: Key.shortBreakMinutes, default: Default.shortBreakMinutes, defaults: defaults)
         longBreakMinutes = Self.double(forKey: Key.longBreakMinutes, default: Default.longBreakMinutes, defaults: defaults)
         longBreakEvery = Self.integer(forKey: Key.longBreakEvery, default: Default.longBreakEvery, defaults: defaults)
-        eyeOverlayEnabled = Self.bool(forKey: Key.eyeOverlayEnabled, default: Default.eyeOverlayEnabled, defaults: defaults)
         notificationSound = Self.bool(forKey: Key.notificationSound, default: Default.notificationSound, defaults: defaults)
         showCountdown = Self.bool(forKey: Key.showCountdown, default: Default.showCountdown, defaults: defaults)
         autoStartNextPhase = Self.bool(forKey: Key.autoStartNextPhase, default: Default.autoStartNextPhase, defaults: defaults)
@@ -124,7 +97,6 @@ struct AppSettings: Equatable, Sendable {
         lastCustomEyeMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomEyeMinutes, defaults: defaults)
         lastCustomWaterMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomWaterMinutes, defaults: defaults)
         lastCustomFocusMinutes = Self.savedCustomMinutes(forKey: Key.lastCustomFocusMinutes, defaults: defaults)
-        autoClickerEnabled = Self.bool(forKey: Key.autoClickerEnabled, default: Default.autoClickerEnabled, defaults: defaults)
     }
 
     var anyHabitEnabled: Bool {
@@ -132,21 +104,19 @@ struct AppSettings: Equatable, Sendable {
     }
 
     var anyFeatureEnabled: Bool {
-        anyHabitEnabled || autoClickerEnabled
+        anyHabitEnabled
     }
 
     static func saveFeatureSelection(
         eye: Bool,
         water: Bool,
         pomodoro: Bool,
-        autoClicker: Bool,
         markOnboardingComplete: Bool,
         defaults: UserDefaults = .standard
     ) {
         defaults.set(eye, forKey: Key.eyeEnabled)
         defaults.set(water, forKey: Key.waterEnabled)
         defaults.set(pomodoro, forKey: Key.pomodoroEnabled)
-        defaults.set(autoClicker, forKey: Key.autoClickerEnabled)
         if markOnboardingComplete {
             defaults.set(true, forKey: Key.hasCompletedOnboarding)
         }

@@ -13,16 +13,16 @@ private final class ToggleState {
 }
 
 private struct SizerTestContainer: View {
-    let controller: AutoClickerController
     let toggleState: ToggleState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            AutoClickerSection(
-                controller: controller,
-                initiallyExpanded: toggleState.expanded
-            )
-            .id(toggleState.expanded)
+            Text("Row")
+                .frame(width: 368, height: 40)
+            if toggleState.expanded {
+                Color.clear
+                    .frame(width: 368, height: 200)
+            }
         }
         .frame(width: 368)
         .padding(.vertical, 4)
@@ -107,17 +107,13 @@ final class MenuBarWindowSizerTests: XCTestCase {
             defaultsCenter: NotificationCenter(),
             distributedCenter: NotificationCenter(),
             observeWorkspace: false,
-            configureNotifications: false,
-            configureHotkeys: false,
-            autoClickerPoster: RecordingPoster(),
-            accessibilityTrustCheck: { true }
+            configureNotifications: false
         )
         defer { state.invalidate() }
 
         let toggleState = ToggleState()
         let hosting = NSHostingView(
             rootView: SizerTestContainer(
-                controller: state.autoClicker,
                 toggleState: toggleState
             )
         )

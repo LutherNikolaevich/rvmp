@@ -6,7 +6,6 @@ struct SettingsView: View {
 
     @AppStorage(AppSettings.Key.eyeEnabled) private var eyeEnabled = AppSettings.Default.eyeEnabled
     @AppStorage(AppSettings.Key.eyeMinutes) private var eyeMinutes = AppSettings.Default.eyeMinutes
-    @AppStorage(AppSettings.Key.eyeOverlayEnabled) private var eyeOverlayEnabled = AppSettings.Default.eyeOverlayEnabled
 
     @AppStorage(AppSettings.Key.waterEnabled) private var waterEnabled = AppSettings.Default.waterEnabled
     @AppStorage(AppSettings.Key.waterMinutes) private var waterMinutes = AppSettings.Default.waterMinutes
@@ -18,8 +17,6 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Key.longBreakEvery) private var longBreakEvery = AppSettings.Default.longBreakEvery
     @AppStorage(AppSettings.Key.autoStartNextPhase) private var autoStartNextPhase = AppSettings.Default.autoStartNextPhase
 
-    @AppStorage(AppSettings.Key.autoClickerEnabled) private var autoClickerEnabled = AppSettings.Default.autoClickerEnabled
-
     @AppStorage(AppSettings.Key.notificationSound) private var notificationSound = AppSettings.Default.notificationSound
     @AppStorage(AppSettings.Key.showCountdown) private var showCountdown = AppSettings.Default.showCountdown
     @AppStorage(AppSettings.Key.menuBarDisplayMode) private var menuBarDisplayMode = AppSettings.Default.menuBarDisplayMode
@@ -30,7 +27,6 @@ struct SettingsView: View {
                 Toggle("Eye break", isOn: $eyeEnabled)
                 Toggle("Water", isOn: $waterEnabled)
                 Toggle("Pomodoro", isOn: $pomodoroEnabled)
-                Toggle("Auto clicker", isOn: $autoClickerEnabled)
                 Button("Run Setup Assistant…") {
                     state.showOnboarding()
                 }
@@ -43,7 +39,6 @@ struct SettingsView: View {
                         value: $eyeMinutes,
                         in: 1...120
                     )
-                    Toggle("Full-screen break overlay", isOn: $eyeOverlayEnabled)
                 }
             }
 
@@ -98,33 +93,6 @@ struct SettingsView: View {
                 }
             }
 
-            if autoClickerEnabled {
-                Section("Auto clicker") {
-                    HStack {
-                        Text("Accessibility permission")
-                        Spacer()
-                        Text(state.autoClicker.isAccessibilityTrusted ? "Granted" : "Required")
-                            .foregroundStyle(state.autoClicker.isAccessibilityTrusted ? .green : .orange)
-                    }
-                    if !state.autoClicker.isAccessibilityTrusted {
-                        Button("Open Accessibility Settings…") {
-                            state.autoClicker.permissions.requestAccess()
-                        }
-                    }
-                    Stepper(
-                        "Start delay: \(state.autoClicker.startDelaySeconds) s",
-                        value: Binding(
-                            get: { state.autoClicker.startDelaySeconds },
-                            set: { state.autoClicker.startDelaySeconds = $0 }
-                        ),
-                        in: 0...60
-                    )
-                    Text("Global toggle: F6. Emergency stop: Esc or move pointer to top-left corner.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
             Section("General") {
                 if state.anyEnabled {
                     Toggle("Notification sound", isOn: $notificationSound)
@@ -168,7 +136,6 @@ struct SettingsView: View {
         .frame(minHeight: 360, maxHeight: 680)
         .onAppear {
             state.refreshLaunchAtLogin()
-            state.autoClicker.permissions.refresh()
         }
     }
 

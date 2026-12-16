@@ -41,18 +41,16 @@ struct OnboardingView: View {
     @State private var eyeEnabled: Bool
     @State private var waterEnabled: Bool
     @State private var pomodoroEnabled: Bool
-    @State private var autoClickerEnabled: Bool
 
     init(state: AppState) {
         self.state = state
         _eyeEnabled = State(initialValue: state.settings.eyeEnabled)
         _waterEnabled = State(initialValue: state.settings.waterEnabled)
         _pomodoroEnabled = State(initialValue: state.settings.pomodoroEnabled)
-        _autoClickerEnabled = State(initialValue: state.settings.autoClickerEnabled)
     }
 
     private var anySelected: Bool {
-        eyeEnabled || waterEnabled || pomodoroEnabled || autoClickerEnabled
+        eyeEnabled || waterEnabled || pomodoroEnabled
     }
 
     var body: some View {
@@ -76,7 +74,7 @@ struct OnboardingView: View {
                     feature: .eye,
                     tint: .teal,
                     title: "Eye break",
-                    description: "20-20-20 reminders with an optional full-screen break overlay.",
+                    description: "20-20-20 reminders.",
                     isOn: $eyeEnabled
                 )
                 moduleRow(
@@ -93,17 +91,6 @@ struct OnboardingView: View {
                     description: "Focus, short break, and long break cycles with session tracking.",
                     isOn: $pomodoroEnabled
                 )
-                moduleRow(
-                    feature: .autoClicker,
-                    tint: .indigo,
-                    title: "Auto clicker",
-                    description: "Mouse and keyboard automation with F6 hotkey and fail-safes.",
-                    isOn: $autoClickerEnabled
-                )
-            }
-
-            if autoClickerEnabled {
-                accessibilityNotice
             }
 
             Spacer(minLength: 0)
@@ -119,8 +106,7 @@ struct OnboardingView: View {
                     state.completeOnboarding(
                         eye: eyeEnabled,
                         water: waterEnabled,
-                        pomodoro: pomodoroEnabled,
-                        autoClicker: autoClickerEnabled
+                        pomodoro: pomodoroEnabled
                     )
                 }
                 .buttonStyle(.borderedProminent)
@@ -130,9 +116,6 @@ struct OnboardingView: View {
         }
         .padding(20)
         .frame(width: 440)
-        .onAppear {
-            state.autoClicker.permissions.refresh()
-        }
     }
 
     private func moduleRow(
@@ -180,42 +163,5 @@ struct OnboardingView: View {
             )
         }
         .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private var accessibilityNotice: some View {
-        HStack(spacing: 8) {
-            Image(systemName: AppSymbol.accessibility)
-                .foregroundStyle(state.autoClicker.isAccessibilityTrusted ? .green : .orange)
-            if state.autoClicker.isAccessibilityTrusted {
-                Text("Accessibility permission granted.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            } else {
-                Text("Auto clicker needs Accessibility permission to send clicks/keys and use F6.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Button("Grant…") {
-                    state.autoClicker.permissions.requestAccess()
-                }
-                .controlSize(.small)
-                Button {
-                    state.autoClicker.permissions.refresh()
-                } label: {
-                    Image(systemName: AppSymbol.reset)
-                }
-                .buttonStyle(.borderless)
-                .help("Refresh permission status")
-                .accessibilityLabel("Refresh Accessibility status")
-            }
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.secondary.opacity(0.08))
-        )
     }
 }

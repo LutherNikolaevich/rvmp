@@ -189,3 +189,10 @@ struct NotificationBannerView: View {
         .padding(8)
     }
 }
+
+extension NSScreen {
+    static var active: NSScreen? {
+        let location = NSEvent.mouseLocation
+        return screens.first { $0.frame.contains(location) } ?? main
+    }
+}

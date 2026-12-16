@@ -10,7 +10,6 @@ public enum AppFeature: String, CaseIterable, Codable, Identifiable, Sendable {
     case eye
     case water
     case pomodoro
-    case autoClicker
 
     public var id: String { rawValue }
 }
