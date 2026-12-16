@@ -97,16 +97,10 @@ func writeAll(_ data: Data, to fd: Int32) -> Bool {
     }
 }
 
-func sendCommand(_ command: String) -> Bool {
-    guard let fd = connectToSocket() else {
-        print("rvmp is not running")
-        return false
-    }
+func requestCommand(_ command: String) -> String? {
+    guard let fd = connectToSocket() else { return nil }
     defer { close(fd) }
-    guard writeAll(Data((command + "\n").utf8), to: fd) else {
-        print("rvmp is not running")
-        return false
-    }
+    guard writeAll(Data((command + "\n").utf8), to: fd) else { return nil }
     var response = Data()
     var buffer = [UInt8](repeating: 0, count: 1024)
     while true {
@@ -122,8 +116,15 @@ func sendCommand(_ command: String) -> Bool {
             break
         }
     }
-    let text = String(decoding: response, as: UTF8.self)
+    return String(decoding: response, as: UTF8.self)
         .trimmingCharacters(in: .newlines)
+}
+
+func sendCommand(_ command: String) -> Bool {
+    guard let text = requestCommand(command) else {
+        print("rvmp is not running")
+        return false
+    }
     if !text.isEmpty {
         print(text)
     }
@@ -142,7 +143,30 @@ func waitForSocket(timeout: TimeInterval) -> Bool {
     return false
 }
 
-func daemonize() {
+func waitForProcessExit(_ pid: Int32, timeout: TimeInterval) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if kill(pid, 0) != 0 && errno == ESRCH {
+            return true
+        }
+        usleep(50_000)
+    }
+    return kill(pid, 0) != 0 && errno == ESRCH
+}
+
+func restart() {
+    guard let pid = runningDaemonPid() else {
+        daemonize()
+        return
+    }
+    guard requestCommand("stop") != nil, waitForProcessExit(pid, timeout: 5) else {
+        print("rvmp failed to stop")
+        exit(1)
+    }
+    daemonize(successMessage: "rvmp restarted")
+}
+
+func daemonize(successMessage: String = "rvmp started") {
     if runningDaemonPid() != nil {
         print("rvmp is already running")
         exit(0)
@@ -171,7 +195,7 @@ func daemonize() {
         process.standardError = logHandle
         try process.run()
         if waitForSocket(timeout: 5) {
-            print("rvmp started")
+            print(successMessage)
             exit(0)
         }
         print("rvmp failed to start")
@@ -275,19 +299,92 @@ func runSnooze(_ rawMinutes: String?) {
     }
 }
 
+func startOrReport() {
+    if runningDaemonPid() != nil {
+        _ = CLIConfig.load()
+        if !sendCommand("status") {
+            exit(1)
+        }
+        return
+    }
+    daemonize()
+}
+
+func helpRow(_ left: String, _ right: String, width: Int = 24) -> String {
+    guard !right.isEmpty else { return left }
+    let padding = max(1, width - left.count)
+    return left + String(repeating: " ", count: padding) + right
+}
+
+func printHelp() {
+    let lines = [
+        "rvmp — terminal habit timers",
+        "",
+        "usage:",
+        helpRow("  rvmp", "start the daemon, or print status if running"),
+        helpRow("  rvmp <command> [args]", "see commands below"),
+        helpRow("  rvmp -h, --help", "show this help"),
+        "",
+        "commands:",
+        helpRow("  start, -s", "start the background daemon"),
+        helpRow("  status, -i", "print the countdown line for each enabled timer"),
+        helpRow("  pause, -p", "freeze all running timers"),
+        helpRow("  resume, -u", "resume paused timers"),
+        helpRow("  snooze, -z [minutes]", "push enabled timers back (1-1440, default 10)"),
+        helpRow("  restart, -r", "stop and relaunch the daemon, starting it if needed"),
+        helpRow("  stop, -x", "stop the daemon and remove its pid file and socket"),
+        "",
+        "options:",
+        helpRow("  -h, --help", "show this help"),
+        helpRow("  start --foreground", "run in the foreground and draw the countdown in place"),
+        helpRow("", "instead of detaching; end it with \"rvmp stop\""),
+        "",
+        "examples:",
+        helpRow("  rvmp", "start the daemon, or show status if already running"),
+        helpRow("  rvmp snooze 20", "push every timer back 20 minutes"),
+        helpRow("  rvmp -p", "pause all timers (rvmp -u resumes them)"),
+        helpRow("  rvmp -r", "reload the config and restart the daemon"),
+        "",
+        helpRow("config", "~/.config/rvmp/config.json (created on first run)", width: 8),
+        helpRow("log", "~/Library/Logs/rvmp.log (daemon output)", width: 8),
+        "",
+        "Timers pause while the screen is locked or asleep and resume on wake.",
+    ]
+    print(lines.joined(separator: "\n"))
+}
+
 func printUsage() {
-    print("usage: rvmp start [--foreground] | status | pause | resume | stop | snooze [minutes]")
+    FileHandle.standardError.write(
+        Data("usage: rvmp [command] [args]\nrun 'rvmp -h' for help\n".utf8)
+    )
 }
 
 _ = signal(SIGPIPE, SIG_IGN)
 
-let arguments = Array(CommandLine.arguments.dropFirst())
-guard let command = arguments.first else {
-    printUsage()
-    exit(2)
+let flagAliases = [
+    "-s": "start",
+    "-i": "status",
+    "-p": "pause",
+    "-u": "resume",
+    "-x": "stop",
+    "-r": "restart",
+    "-z": "snooze",
+]
+
+var arguments = Array(CommandLine.arguments.dropFirst())
+guard let first = arguments.first else {
+    startOrReport()
+    exit(0)
 }
+if let mapped = flagAliases[first] {
+    arguments[0] = mapped
+}
+let command = arguments[0]
 
 switch command {
+case "-h", "--help", "help":
+    printHelp()
+    exit(0)
 case "start":
     let flags = Array(arguments.dropFirst())
     switch flags {
@@ -334,6 +431,12 @@ case "stop":
     if !sendCommand("stop") {
         exit(1)
     }
+case "restart":
+    guard arguments.count == 1 else {
+        printUsage()
+        exit(2)
+    }
+    restart()
 case "snooze":
     let rest = Array(arguments.dropFirst())
     guard rest.count <= 1 else {
