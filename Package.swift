@@ -7,28 +7,18 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "rvmp", targets: ["rvmp"]),
-        .executable(name: "RvmpApp", targets: ["RvmpApp"])
+        .executable(name: "rvmp", targets: ["rvmp"])
     ],
     targets: [
         .target(name: "RvmpCore"),
         .executableTarget(
-            name: "RvmpApp",
-            dependencies: ["RvmpCore"],
-            path: "Sources/Rvmp"
-        ),
-        .executableTarget(
             name: "rvmp",
             dependencies: ["RvmpCore"],
-            path: "Sources/RvmpCLI"
+            path: "Sources/rvmp"
         ),
         .testTarget(
             name: "RvmpCoreTests",
             dependencies: ["RvmpCore"]
-        ),
-        .testTarget(
-            name: "RvmpTests",
-            dependencies: ["RvmpApp", "RvmpCore"]
         )
     ]
 )
