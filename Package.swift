@@ -6,11 +6,15 @@ let package = Package(
     platforms: [
         .macOS(.v14)
     ],
+    products: [
+        .executable(name: "rvmp", targets: ["rvmp"])
+    ],
     targets: [
         .target(name: "RvmpCore"),
         .executableTarget(
-            name: "Rvmp",
-            dependencies: ["RvmpCore"]
+            name: "rvmp",
+            dependencies: ["RvmpCore"],
+            path: "Sources/rvmp"
         ),
         .testTarget(
             name: "RvmpCoreTests",

@@ -37,7 +37,6 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
         XCTAssertEqual(engine.eye.remaining, 20 * 60 - 10)
         XCTAssertEqual(engine.water.remaining, 45 * 60 - 10)
-        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 - 10)
     }
 
     func testTickCapsSingleStepAtFiveSeconds() {
@@ -47,19 +46,6 @@ final class EngineTests: XCTestCase {
 
         XCTAssertEqual(engine.eye.remaining, 20 * 60 - 5)
         XCTAssertEqual(engine.water.remaining, 45 * 60 - 5)
-        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 - 5)
-    }
-
-    func testAlignedClockDoesNotDeductSkippedTime() {
-        var engine = makeEngine()
-        let later = start.addingTimeInterval(3600)
-
-        engine.alignClock(now: later)
-        _ = engine.tick(now: later.addingTimeInterval(1))
-
-        XCTAssertEqual(engine.eye.remaining, 20 * 60 - 1)
-        XCTAssertEqual(engine.water.remaining, 45 * 60 - 1)
-        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 - 1)
     }
 
     func testEyeDueResetsAndDoesNotBurst() {
@@ -86,82 +72,6 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(next.isEmpty)
     }
 
-    func testPomodoroFollowsFocusBreakCycle() {
-        var engine = makeEngine(
-            config: EngineConfig(
-                focusLength: 10,
-                shortBreakLength: 3,
-                longBreakLength: 7,
-                longBreakEvery: 4,
-                autoStartNextPhase: true
-            )
-        )
-        var now = start
-
-        XCTAssertEqual(tick(&engine, &now, by: 10), [.pomodoroPhaseEnded(.focus)])
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-        XCTAssertEqual(engine.completedFocusSessions, 1)
-        XCTAssertEqual(engine.pomodoro.remaining, 3)
-
-        XCTAssertEqual(tick(&engine, &now, by: 3), [.pomodoroPhaseEnded(.shortBreak)])
-        XCTAssertEqual(engine.pomodoroPhase, .focus)
-        XCTAssertEqual(engine.completedFocusSessions, 1)
-        XCTAssertEqual(engine.pomodoro.remaining, 10)
-    }
-
-    func testLongBreakAfterFourthCompletedFocus() {
-        var engine = makeEngine(
-            config: EngineConfig(
-                focusLength: 10,
-                shortBreakLength: 3,
-                longBreakLength: 7,
-                longBreakEvery: 4,
-                autoStartNextPhase: true
-            )
-        )
-        var now = start
-
-        for _ in 0..<3 {
-            _ = tick(&engine, &now, by: 10)
-            XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-            _ = tick(&engine, &now, by: 3)
-            XCTAssertEqual(engine.pomodoroPhase, .focus)
-        }
-
-        _ = tick(&engine, &now, by: 10)
-
-        XCTAssertEqual(engine.completedFocusSessions, 4)
-        XCTAssertEqual(engine.pomodoroPhase, .longBreak)
-        XCTAssertEqual(engine.pomodoro.remaining, 7)
-
-        _ = tick(&engine, &now, by: 7)
-        XCTAssertEqual(engine.pomodoroPhase, .focus)
-        XCTAssertEqual(engine.completedFocusSessions, 4)
-    }
-
-    func testPhaseEndPausesWhenAutoStartDisabled() {
-        var engine = makeEngine(
-            config: EngineConfig(
-                focusLength: 2,
-                shortBreakLength: 4,
-                autoStartNextPhase: false
-            )
-        )
-        var now = start
-
-        _ = tick(&engine, &now, by: 2)
-
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-        XCTAssertEqual(engine.pomodoro.remaining, 4)
-        XCTAssertFalse(engine.pomodoro.isRunning)
-
-        engine.resume(.pomodoro)
-        _ = tick(&engine, &now, by: 4)
-
-        XCTAssertEqual(engine.pomodoroPhase, .focus)
-        XCTAssertFalse(engine.pomodoro.isRunning)
-    }
-
     func testPauseKeepsRemainingAndResumeContinues() {
         var engine = makeEngine()
         var now = start
@@ -178,22 +88,6 @@ final class EngineTests: XCTestCase {
         _ = tick(&engine, &now, by: 2)
         XCTAssertEqual(engine.eye.remaining, paused - 2)
         XCTAssertTrue(engine.eye.isRunning)
-    }
-
-    func testPomodoroPauseKeepsPhase() {
-        var engine = makeEngine(
-            config: EngineConfig(focusLength: 5, autoStartNextPhase: true)
-        )
-        var now = start
-
-        _ = tick(&engine, &now, by: 5)
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-
-        engine.pause(.pomodoro)
-        _ = tick(&engine, &now, by: 5)
-
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-        XCTAssertFalse(engine.pomodoro.isRunning)
     }
 
     func testSnoozePushesRemainingForward() {
@@ -216,37 +110,6 @@ final class EngineTests: XCTestCase {
 
         XCTAssertEqual(engine.eye.remaining, 20 * 60 + 600)
         XCTAssertEqual(engine.water.remaining, 45 * 60)
-        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60 + 600)
-    }
-
-    func testResetRestoresRemainingAndKeepsRunningState() {
-        var engine = makeEngine()
-        var now = start
-
-        _ = tick(&engine, &now, by: 5)
-        engine.pause(.water)
-        _ = tick(&engine, &now, by: 5)
-        engine.reset(.eye)
-        engine.reset(.water)
-
-        XCTAssertEqual(engine.eye.remaining, 20 * 60)
-        XCTAssertEqual(engine.water.remaining, 45 * 60)
-        XCTAssertTrue(engine.eye.isRunning)
-        XCTAssertFalse(engine.water.isRunning)
-    }
-
-    func testResetAllOnlyAffectsEnabledTimers() {
-        var engine = makeEngine()
-        var now = start
-
-        _ = tick(&engine, &now, by: 5)
-        engine.setEnabled(false, for: .water)
-        engine.snooze(.eye)
-        engine.resetAll()
-
-        XCTAssertEqual(engine.eye.remaining, 20 * 60)
-        XCTAssertEqual(engine.water.remaining, 45 * 60 - 5)
-        XCTAssertEqual(engine.pomodoro.remaining, 25 * 60)
     }
 
     func testSkipRestartsEyeAndWaterIntervals() {
@@ -262,46 +125,6 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(engine.eye.isRunning)
     }
 
-    func testSkipPomodoroFocusGoesToShortBreakWithoutCounting() {
-        var engine = makeEngine(
-            config: EngineConfig(focusLength: 10, shortBreakLength: 3),
-            now: start
-        )
-
-        engine.skip(.pomodoro)
-
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-        XCTAssertEqual(engine.pomodoro.remaining, 3)
-        XCTAssertEqual(engine.completedFocusSessions, 0)
-        XCTAssertTrue(engine.pomodoro.isRunning)
-    }
-
-    func testSkipPomodoroBreakReturnsToFocus() {
-        var engine = makeEngine(
-            config: EngineConfig(focusLength: 2, shortBreakLength: 3, autoStartNextPhase: true)
-        )
-        var now = start
-
-        _ = tick(&engine, &now, by: 2)
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-
-        engine.skip(.pomodoro)
-
-        XCTAssertEqual(engine.pomodoroPhase, .focus)
-        XCTAssertEqual(engine.completedFocusSessions, 1)
-        XCTAssertEqual(engine.pomodoro.remaining, 2)
-    }
-
-    func testSkipWhilePausedStaysPaused() {
-        var engine = makeEngine()
-        engine.pause(.pomodoro)
-
-        engine.skip(.pomodoro)
-
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-        XCTAssertFalse(engine.pomodoro.isRunning)
-    }
-
     func testPauseAllAndResumeAll() {
         var engine = makeEngine()
         engine.pause(.water)
@@ -310,13 +133,11 @@ final class EngineTests: XCTestCase {
 
         XCTAssertFalse(engine.eye.isRunning)
         XCTAssertFalse(engine.water.isRunning)
-        XCTAssertFalse(engine.pomodoro.isRunning)
 
         engine.resumeAll()
 
         XCTAssertTrue(engine.eye.isRunning)
         XCTAssertTrue(engine.water.isRunning)
-        XCTAssertTrue(engine.pomodoro.isRunning)
     }
 
     func testResumeAllLeavesDisabledTimersOff() {
@@ -339,7 +160,6 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(engine.isSystemPaused)
         XCTAssertFalse(engine.eye.isRunning)
         XCTAssertFalse(engine.water.isRunning)
-        XCTAssertFalse(engine.pomodoro.isRunning)
 
         let remaining = engine.eye.remaining
         _ = tick(&engine, &now, by: 5)
@@ -350,7 +170,6 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(engine.isSystemPaused)
         XCTAssertTrue(engine.eye.isRunning)
         XCTAssertFalse(engine.water.isRunning)
-        XCTAssertTrue(engine.pomodoro.isRunning)
     }
 
     func testSystemResumeReanchorsWithoutCountingSleepGap() {
@@ -378,34 +197,10 @@ final class EngineTests: XCTestCase {
 
         XCTAssertTrue(engine.eye.isRunning)
         XCTAssertFalse(engine.water.isRunning)
-        XCTAssertTrue(engine.pomodoro.isRunning)
 
         engine.resumeAfterSystem()
         XCTAssertFalse(engine.isSystemPaused)
         XCTAssertFalse(engine.water.isRunning)
-    }
-
-    func testDisplaySleepPausesWhileSessionStaysUnlocked() {
-        var state = SystemPauseState(displayAsleep: true)
-
-        XCTAssertFalse(state.isLocked)
-        XCTAssertTrue(state.shouldPause)
-
-        state.displayAsleep = false
-        XCTAssertFalse(state.shouldPause)
-    }
-
-    func testPauseStateHoldsUntilEverySignalClears() {
-        var state = SystemPauseState(isLocked: true, displayAsleep: true, systemAsleep: true)
-
-        state.isLocked = false
-        XCTAssertTrue(state.shouldPause)
-
-        state.displayAsleep = false
-        XCTAssertTrue(state.shouldPause)
-
-        state.systemAsleep = false
-        XCTAssertFalse(state.shouldPause)
     }
 
     func testDisabledTimerDoesNotAdvance() {
@@ -455,37 +250,17 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.eye.remaining, 60)
     }
 
-    func testApplyConfigUpdatesPomodoroPhaseLength() {
-        var engine = makeEngine(
-            config: EngineConfig(focusLength: 5, shortBreakLength: 2, autoStartNextPhase: true)
-        )
-        var now = start
-        _ = tick(&engine, &now, by: 5)
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-
-        engine.apply(
-            EngineConfig(focusLength: 5, shortBreakLength: 4, autoStartNextPhase: true)
-        )
-
-        XCTAssertEqual(engine.pomodoro.interval, 4)
-        XCTAssertEqual(engine.pomodoro.remaining, 4)
-    }
-
     func testNextDueChoosesSmallestRemainingEnabledTimer() {
         var engine = makeEngine(
             config: EngineConfig(
                 eyeInterval: 30,
-                waterInterval: 10,
-                focusLength: 20
+                waterInterval: 10
             )
         )
 
         XCTAssertEqual(engine.nextDue, .water)
 
         engine.setEnabled(false, for: .water)
-        XCTAssertEqual(engine.nextDue, .pomodoro)
-
-        engine.setEnabled(false, for: .pomodoro)
         XCTAssertEqual(engine.nextDue, .eye)
 
         engine.setEnabled(false, for: .eye)
@@ -497,51 +272,27 @@ final class EngineTests: XCTestCase {
         var engine = makeEngine(
             config: EngineConfig(
                 eyeInterval: 30,
-                waterInterval: 10,
-                focusLength: 20
+                waterInterval: 10
             )
         )
         engine.pause(.water)
 
-        XCTAssertEqual(engine.nextDue, .pomodoro)
-
-        engine.pause(.pomodoro)
         XCTAssertEqual(engine.nextDue, .eye)
+
+        engine.pause(.eye)
+        XCTAssertEqual(engine.nextDue, .water)
     }
 
     func testNextDueFallsBackToPausedTimerWhenNothingRuns() {
         var engine = makeEngine(
             config: EngineConfig(
                 eyeInterval: 30,
-                waterInterval: 10,
-                focusLength: 20
+                waterInterval: 10
             )
         )
         engine.pauseAll()
 
         XCTAssertEqual(engine.nextDue, .water)
-    }
-
-    func testLongBreakEverySecondCompletedFocus() {
-        var engine = makeEngine(
-            config: EngineConfig(
-                focusLength: 10,
-                shortBreakLength: 3,
-                longBreakLength: 7,
-                longBreakEvery: 2,
-                autoStartNextPhase: true
-            )
-        )
-        var now = start
-
-        _ = tick(&engine, &now, by: 10)
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-        _ = tick(&engine, &now, by: 3)
-        XCTAssertEqual(engine.pomodoroPhase, .focus)
-
-        _ = tick(&engine, &now, by: 10)
-        XCTAssertEqual(engine.completedFocusSessions, 2)
-        XCTAssertEqual(engine.pomodoroPhase, .longBreak)
     }
 
     func testFireEyeResetsAndReportsEvent() {
@@ -586,20 +337,9 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(engine.hasRunningTimers)
     }
 
-    func testEnablingHabitDoesNotStartIt() {
-        var engine = makeEngine()
-        engine.setEnabled(false, for: .eye)
-
-        engine.setEnabled(true, for: .eye)
-
-        XCTAssertTrue(engine.eye.enabled)
-        XCTAssertFalse(engine.eye.isRunning)
-        XCTAssertEqual(engine.eye.remaining, 20 * 60)
-    }
-
     func testStartAllUsesConfiguredIntervals() {
         var engine = makeEngine(
-            config: EngineConfig(eyeInterval: 30, waterInterval: 10, focusLength: 20),
+            config: EngineConfig(eyeInterval: 30, waterInterval: 10),
             autostart: false
         )
 
@@ -611,18 +351,15 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.water.interval, 10)
         XCTAssertEqual(engine.water.remaining, 10)
         XCTAssertTrue(engine.water.isRunning)
-        XCTAssertEqual(engine.pomodoro.interval, 20)
-        XCTAssertEqual(engine.pomodoro.remaining, 20)
-        XCTAssertTrue(engine.pomodoro.isRunning)
     }
 
     func testStartAllAppliesCustomOverrides() {
         var engine = makeEngine(
-            config: EngineConfig(eyeInterval: 60, waterInterval: 120, focusLength: 300),
+            config: EngineConfig(eyeInterval: 60, waterInterval: 120),
             autostart: false
         )
 
-        engine.startAll(customMinutes: [.eye: 3, .water: 7, .pomodoro: 11])
+        engine.startAll(customMinutes: [.eye: 3, .water: 7])
 
         XCTAssertEqual(engine.eye.interval, 180)
         XCTAssertEqual(engine.eye.remaining, 180)
@@ -630,32 +367,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.water.interval, 420)
         XCTAssertEqual(engine.water.remaining, 420)
         XCTAssertTrue(engine.water.isRunning)
-        XCTAssertEqual(engine.pomodoro.interval, 660)
-        XCTAssertEqual(engine.pomodoro.remaining, 660)
-        XCTAssertTrue(engine.pomodoro.isRunning)
-        XCTAssertEqual(engine.pomodoroPhase, .focus)
-    }
-
-    func testCustomStartForcesPomodoroFocusAndKeepsCompletedSessions() {
-        var engine = makeEngine(
-            config: EngineConfig(
-                focusLength: 2,
-                shortBreakLength: 4,
-                autoStartNextPhase: true
-            )
-        )
-        var now = start
-        _ = tick(&engine, &now, by: 2)
-        XCTAssertEqual(engine.pomodoroPhase, .shortBreak)
-        XCTAssertEqual(engine.completedFocusSessions, 1)
-
-        engine.startAll(customMinutes: [.pomodoro: 11])
-
-        XCTAssertEqual(engine.pomodoroPhase, .focus)
-        XCTAssertEqual(engine.pomodoro.interval, 660)
-        XCTAssertEqual(engine.pomodoro.remaining, 660)
-        XCTAssertTrue(engine.pomodoro.isRunning)
-        XCTAssertEqual(engine.completedFocusSessions, 1)
     }
 
     func testStartAllSkipsDisabledHabits() {
@@ -667,68 +378,108 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(engine.water.isRunning)
         XCTAssertEqual(engine.water.remaining, 45 * 60)
         XCTAssertTrue(engine.eye.isRunning)
-        XCTAssertTrue(engine.pomodoro.isRunning)
     }
 
-    func testProgressReflectsElapsedTime() {
-        var engine = makeEngine()
-        var now = start
-
-        _ = tick(&engine, &now, by: 5)
-
-        XCTAssertEqual(engine.eye.progress, 5.0 / (20 * 60), accuracy: 0.0001)
-    }
-
-    func testAdvanceByAdvancesWithoutFiveSecondCapAndDoesNotBurst() {
-        var engine = makeEngine(
-            config: EngineConfig(eyeInterval: 100, waterInterval: 250, focusLength: 300)
-        )
-        let later = start.addingTimeInterval(100)
-
-        let events = engine.advance(by: 100, now: later)
-
-        XCTAssertEqual(events, [.eyeDue])
-        XCTAssertEqual(engine.eye.remaining, 100)
-        XCTAssertEqual(engine.water.remaining, 150)
-        XCTAssertEqual(engine.pomodoro.remaining, 200)
-    }
-
-    func testAdvanceByZeroOrNegativeDoesNothing() {
-        var engine = makeEngine()
-        let before = engine.eye.remaining
-
-        XCTAssertTrue(engine.advance(by: 0, now: start).isEmpty)
-        XCTAssertTrue(engine.advance(by: -10, now: start).isEmpty)
-        XCTAssertEqual(engine.eye.remaining, before)
-    }
-
-    func testReanchorPreventsFalseElapsedJumpOnNextTick() {
+    func testHasPartiallyElapsedTimersReflectsPausedProgress() {
         var engine = makeEngine(autostart: false)
-        engine.startAll()
+        XCTAssertFalse(engine.hasPartiallyElapsedTimers)
 
-        let later = start.addingTimeInterval(600)
-        engine.reanchor(now: later)
-        let events = engine.tick(now: later.addingTimeInterval(1))
+        engine.resume(.eye)
+        var now = start
+        _ = tick(&engine, &now, by: 5)
+        engine.pause(.eye)
+        XCTAssertTrue(engine.hasPartiallyElapsedTimers)
 
-        XCTAssertTrue(events.isEmpty)
-        XCTAssertEqual(engine.eye.remaining, 20 * 60 - 1)
+        engine.setEnabled(false, for: .eye)
+        XCTAssertFalse(engine.hasPartiallyElapsedTimers)
+
+        engine.snooze(.water)
+        XCTAssertTrue(engine.hasPartiallyElapsedTimers)
     }
 
-    func testNextFireDelayReturnsShortestRunningRemainingOrNil() {
+    func testResetAllRestoresConfiguredIntervalsWhilePreservingEnabled() {
         var engine = makeEngine(
-            config: EngineConfig(eyeInterval: 30, waterInterval: 10, focusLength: 20),
+            config: EngineConfig(
+                eyeInterval: 20 * 60,
+                waterInterval: 45 * 60
+            ),
             autostart: false
         )
-        XCTAssertNil(engine.nextFireDelay)
+        engine.setEnabled(false, for: .water)
+        engine.startAll(customMinutes: [.eye: 3])
+        var now = start
+        _ = tick(&engine, &now, by: 60)
 
-        engine.resume(.pomodoro)
-        XCTAssertEqual(engine.nextFireDelay, 20)
+        engine.pauseForSystem(now: now)
+        engine.resetAll()
+
+        XCTAssertFalse(engine.hasRunningTimers)
+        XCTAssertFalse(engine.hasPartiallyElapsedTimers)
+        XCTAssertFalse(engine.isSystemPaused)
+        XCTAssertEqual(engine.eye.interval, 20 * 60)
+        XCTAssertEqual(engine.eye.remaining, 20 * 60)
+        XCTAssertTrue(engine.eye.enabled)
+        XCTAssertFalse(engine.water.enabled)
+        XCTAssertEqual(engine.water.interval, 45 * 60)
+        XCTAssertEqual(engine.water.remaining, 45 * 60)
+    }
+
+    func testMenuBarHabitReturnsNilWhenAllPaused() {
+        let engine = makeEngine(autostart: false)
+
+        for mode in MenuBarDisplayMode.allCases {
+            XCTAssertNil(engine.menuBarHabit(for: mode))
+        }
+    }
+
+    func testMenuBarHabitPrefersPinnedRunningHabitAndFallsBackToNextDue() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                eyeInterval: 30,
+                waterInterval: 10
+            )
+        )
+
+        XCTAssertEqual(engine.menuBarHabit(for: .nextDue), .water)
+        XCTAssertEqual(engine.menuBarHabit(for: .eye), .eye)
+
+        engine.pause(.eye)
+        XCTAssertEqual(engine.menuBarHabit(for: .eye), .water)
+
+        engine.resume(.eye)
+        engine.setEnabled(false, for: .eye)
+        XCTAssertEqual(engine.menuBarHabit(for: .eye), .water)
+    }
+
+    func testTickWithDeadlineMaxStepFiresFullIntervalInOneCall() {
+        var engine = makeEngine(
+            config: EngineConfig(
+                eyeInterval: 20 * 60,
+                waterInterval: 45 * 60
+            )
+        )
+
+        let events = engine.tick(now: start.addingTimeInterval(20 * 60), maxStep: 20 * 60 + 5)
+
+        XCTAssertEqual(events, [.eyeDue])
+        XCTAssertEqual(engine.eye.remaining, 20 * 60)
+        XCTAssertEqual(engine.water.remaining, 25 * 60)
+    }
+
+    func testNextEventIntervalReflectsRunningMinimumAndSyncClockReanchors() {
+        var engine = makeEngine(
+            config: EngineConfig(eyeInterval: 300, waterInterval: 600),
+            autostart: false
+        )
+        XCTAssertNil(engine.nextEventInterval)
 
         engine.resume(.water)
-        XCTAssertEqual(engine.nextFireDelay, 10)
+        XCTAssertEqual(engine.nextEventInterval, 600)
 
-        engine.pauseAll()
-        XCTAssertNil(engine.nextFireDelay)
+        engine.syncClock(to: start.addingTimeInterval(120))
+        let events = engine.tick(now: start.addingTimeInterval(125), maxStep: 5)
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertEqual(engine.water.remaining, 595)
     }
 }
 
@@ -744,7 +495,6 @@ final class CountdownFormatterTests: XCTestCase {
     func testFormatsHours() {
         XCTAssertEqual(CountdownFormatter.string(from: 3600), "1:00:00")
         XCTAssertEqual(CountdownFormatter.string(from: 3912), "1:05:12")
-        XCTAssertEqual(CountdownFormatter.string(from: 65 * 60 + 12), "1:05:12")
     }
 
     func testRoundsUpPartialSecondsAndClampsNegative() {

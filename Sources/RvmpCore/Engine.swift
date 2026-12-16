@@ -4,9 +4,6 @@ public struct HabitEngine: Sendable {
     public private(set) var config: EngineConfig
     public private(set) var eye: TimerState
     public private(set) var water: TimerState
-    public private(set) var pomodoro: TimerState
-    public private(set) var pomodoroPhase: PomodoroPhase
-    public private(set) var completedFocusSessions: Int
     public private(set) var isSystemPaused: Bool
 
     private var lastTick: Date
@@ -20,9 +17,6 @@ public struct HabitEngine: Sendable {
         self.config = config
         self.eye = TimerState(isRunning: autostart, interval: config.eyeInterval)
         self.water = TimerState(isRunning: autostart, interval: config.waterInterval)
-        self.pomodoro = TimerState(isRunning: autostart, interval: config.focusLength)
-        self.pomodoroPhase = .focus
-        self.completedFocusSessions = 0
         self.isSystemPaused = false
         self.systemPausedHabits = []
         self.lastTick = now
@@ -36,12 +30,18 @@ public struct HabitEngine: Sendable {
         Habit.allCases.contains { state(for: $0).enabled && state(for: $0).isRunning }
     }
 
-    public var nextFireDelay: TimeInterval? {
+    public var hasPartiallyElapsedTimers: Bool {
+        Habit.allCases.contains { habit in
+            let timer = state(for: habit)
+            return timer.enabled && abs(timer.remaining - timer.interval) > 0.001
+        }
+    }
+
+    public var nextEventInterval: TimeInterval? {
         let running = Habit.allCases
             .map { state(for: $0) }
             .filter { $0.enabled && $0.isRunning }
-        guard let minRemaining = running.map(\.remaining).min() else { return nil }
-        return max(0, minRemaining)
+        return running.map(\.remaining).min().map { max(0, $0) }
     }
 
     public var nextDue: Habit? {
@@ -51,35 +51,36 @@ public struct HabitEngine: Sendable {
         return pool.min { state(for: $0).remaining < state(for: $1).remaining }
     }
 
+    public func menuBarHabit(for mode: MenuBarDisplayMode) -> Habit? {
+        guard hasRunningTimers else { return nil }
+        if let pinned = mode.pinnedHabit {
+            let timer = state(for: pinned)
+            if timer.enabled && timer.isRunning {
+                return pinned
+            }
+        }
+        return nextDue
+    }
+
     public func state(for habit: Habit) -> TimerState {
         switch habit {
         case .eye:
             return eye
         case .water:
             return water
-        case .pomodoro:
-            return pomodoro
         }
     }
 
-    public mutating func tick(now: Date) -> [HabitEvent] {
-        let elapsed = max(0, min(now.timeIntervalSince(lastTick), 5))
+    public mutating func syncClock(to now: Date) {
+        lastTick = now
+    }
+
+    public mutating func tick(now: Date, maxStep: TimeInterval = 5) -> [HabitEvent] {
+        let cap = max(0, maxStep)
+        let elapsed = max(0, min(now.timeIntervalSince(lastTick), cap))
         lastTick = now
         guard elapsed > 0 else { return [] }
-        return advanceAll(by: elapsed)
-    }
 
-    public mutating func advance(by elapsed: TimeInterval, now: Date) -> [HabitEvent] {
-        lastTick = now
-        guard elapsed > 0 else { return [] }
-        return advanceAll(by: elapsed)
-    }
-
-    public mutating func reanchor(now: Date) {
-        lastTick = now
-    }
-
-    private mutating func advanceAll(by elapsed: TimeInterval) -> [HabitEvent] {
         var events: [HabitEvent] = []
         if let event = advance(.eye, by: elapsed) {
             events.append(event)
@@ -87,14 +88,7 @@ public struct HabitEngine: Sendable {
         if let event = advance(.water, by: elapsed) {
             events.append(event)
         }
-        if let event = advance(.pomodoro, by: elapsed) {
-            events.append(event)
-        }
         return events
-    }
-
-    public mutating func alignClock(now: Date) {
-        lastTick = now
     }
 
     public mutating func pause(_ habit: Habit) {
@@ -131,6 +125,19 @@ public struct HabitEngine: Sendable {
         }
     }
 
+    public mutating func resetAll() {
+        eye.interval = config.eyeInterval
+        eye.remaining = eye.interval
+        eye.isRunning = false
+
+        water.interval = config.waterInterval
+        water.remaining = water.interval
+        water.isRunning = false
+
+        isSystemPaused = false
+        systemPausedHabits = []
+    }
+
     public mutating func startAll(customMinutes: [Habit: TimeInterval] = [:]) {
         if eye.enabled {
             eye.interval = duration(customMinutes[.eye], fallback: config.eyeInterval)
@@ -141,16 +148,6 @@ public struct HabitEngine: Sendable {
             water.interval = duration(customMinutes[.water], fallback: config.waterInterval)
             water.remaining = water.interval
             water.isRunning = true
-        }
-        if pomodoro.enabled {
-            if let minutes = customMinutes[.pomodoro] {
-                pomodoroPhase = .focus
-                pomodoro.interval = duration(minutes, fallback: config.focusLength)
-            } else {
-                pomodoro.interval = config.duration(for: pomodoroPhase)
-            }
-            pomodoro.remaining = pomodoro.interval
-            pomodoro.isRunning = true
         }
     }
 
@@ -177,42 +174,20 @@ public struct HabitEngine: Sendable {
         }
     }
 
-    public mutating func reset(_ habit: Habit) {
-        update(habit) { $0.remaining = $0.interval }
-    }
-
-    public mutating func resetAll() {
-        for habit in Habit.allCases where state(for: habit).enabled {
-            reset(habit)
-        }
-    }
-
     public mutating func skip(_ habit: Habit) {
         switch habit {
         case .eye:
             eye.remaining = eye.interval
         case .water:
             water.remaining = water.interval
-        case .pomodoro:
-            let ended = pomodoroPhase
-            advancePhase(after: ended, completed: false, natural: false)
         }
     }
 
     @discardableResult
     public mutating func fire(_ habit: Habit) -> HabitEvent? {
-        switch habit {
-        case .eye:
-            guard eye.enabled else { return nil }
-            eye.remaining = eye.interval
-            return .eyeDue
-        case .water:
-            guard water.enabled else { return nil }
-            water.remaining = water.interval
-            return .waterDue
-        case .pomodoro:
-            return nil
-        }
+        guard habit == .eye, eye.enabled else { return nil }
+        eye.remaining = eye.interval
+        return .eyeDue
     }
 
     public mutating func pauseForSystem(now: Date? = nil) {
@@ -253,12 +228,6 @@ public struct HabitEngine: Sendable {
         if old.waterInterval != newConfig.waterInterval {
             resize(&water, oldInterval: old.waterInterval, newInterval: newConfig.waterInterval)
         }
-
-        let oldPhaseLength = old.duration(for: pomodoroPhase)
-        let newPhaseLength = newConfig.duration(for: pomodoroPhase)
-        if oldPhaseLength != newPhaseLength {
-            resize(&pomodoro, oldInterval: oldPhaseLength, newInterval: newPhaseLength)
-        }
     }
 
     private mutating func advance(_ habit: Habit, by elapsed: TimeInterval) -> HabitEvent? {
@@ -276,41 +245,7 @@ public struct HabitEngine: Sendable {
             guard water.remaining <= 0 else { return nil }
             water.remaining = water.interval
             return .waterDue
-
-        case .pomodoro:
-            guard pomodoro.enabled, pomodoro.isRunning else { return nil }
-            pomodoro.remaining -= elapsed
-            guard pomodoro.remaining <= 0 else { return nil }
-            let ended = pomodoroPhase
-            advancePhase(after: ended, completed: true, natural: true)
-            if !config.autoStartNextPhase {
-                pomodoro.isRunning = false
-            }
-            return .pomodoroPhaseEnded(ended)
         }
-    }
-
-    private mutating func advancePhase(
-        after phase: PomodoroPhase,
-        completed: Bool,
-        natural: Bool
-    ) {
-        switch phase {
-        case .focus:
-            if completed {
-                completedFocusSessions += 1
-            }
-            if natural {
-                let every = max(1, config.longBreakEvery)
-                pomodoroPhase = completedFocusSessions % every == 0 ? .longBreak : .shortBreak
-            } else {
-                pomodoroPhase = .shortBreak
-            }
-        case .shortBreak, .longBreak:
-            pomodoroPhase = .focus
-        }
-        pomodoro.interval = config.duration(for: pomodoroPhase)
-        pomodoro.remaining = pomodoro.interval
     }
 
     private mutating func update(_ habit: Habit, _ change: (inout TimerState) -> Void) {
@@ -319,8 +254,6 @@ public struct HabitEngine: Sendable {
             change(&eye)
         case .water:
             change(&water)
-        case .pomodoro:
-            change(&pomodoro)
         }
     }
 
