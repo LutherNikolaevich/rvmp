@@ -1,4 +1,6 @@
 import AppKit
+import ApplicationServices
+import AutoClickerCore
 import CoreGraphics
 import Foundation
 import Observation
@@ -25,18 +27,24 @@ final class AppState {
 
     let notifications = NotificationManager()
     let eyeOverlay = EyeBreakOverlayController()
+    let autoClicker: AutoClickerController
+    let onboarding = OnboardingWindowController()
 
     private let defaults: UserDefaults
     private let defaultsCenter: NotificationCenter
     private let distributedCenter: NotificationCenter
+    private let configureNotifications: Bool
     private let now: () -> Date
     private let loginItem = LaunchAtLogin()
     private var ticker: Timer?
     private var activityToken: NSObjectProtocol?
     private var scheduledMaxStep: TimeInterval = 5
+    private var scheduledDeadlineDate: Date?
+    private(set) var scheduledTimerGeneration: Int = 0
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
     private var defaultsObserver: NSObjectProtocol?
+    private var didCheckLaunchOnboarding = false
 
     init(
         defaults: UserDefaults = .standard,
@@ -44,19 +52,34 @@ final class AppState {
         distributedCenter: NotificationCenter = DistributedNotificationCenter.default(),
         observeWorkspace: Bool = true,
         configureNotifications: Bool = true,
+        configureHotkeys: Bool = true,
+        autoClickerPoster: EventPosting = CGEventPoster(),
+        accessibilityTrustCheck: @escaping () -> Bool = { AXIsProcessTrusted() },
         now: @escaping () -> Date = Date.init
     ) {
         self.defaults = defaults
         self.defaultsCenter = defaultsCenter
         self.distributedCenter = distributedCenter
+        self.configureNotifications = configureNotifications
         self.now = now
 
         AppSettings.registerDefaults(in: defaults)
         let settings = AppSettings(defaults: defaults)
         self.settings = settings
         self.engine = HabitEngine(config: settings.engineConfig, now: now(), autostart: false)
+        self.autoClicker = AutoClickerController(
+            defaults: defaults,
+            poster: autoClickerPoster,
+            trustCheck: accessibilityTrustCheck,
+            enableHotkeys: configureHotkeys
+        )
+        self.autoClicker.onStateChange = { [weak self] in
+            self?.refreshMenuBarPresentation()
+        }
+
         refreshLaunchAtLogin()
-        applyEnabledState()
+        mutate { applyEnabledState(to: &$0, from: settings) }
+        autoClicker.setEnabled(settings.autoClickerEnabled)
         if Self.screenIsLocked() {
             mutate { $0.pauseForSystem(now: now()) }
         }
@@ -65,16 +88,14 @@ final class AppState {
         observeSystem(observeWorkspace: observeWorkspace)
         if configureNotifications {
             notifications.configure()
-            notifications.requestAuthorizationIfNeeded()
+            if settings.hasCompletedOnboarding && settings.anyHabitEnabled {
+                notifications.requestAuthorizationIfNeeded()
+            }
         }
     }
 
     var isActivityActive: Bool {
         activityToken != nil
-    }
-
-    var nextDueHabit: Habit? {
-        engine.hasRunningTimers ? engine.nextDue : nil
     }
 
     var menuBarHabit: Habit? {
@@ -91,6 +112,18 @@ final class AppState {
 
     var anyEnabled: Bool {
         engine.hasEnabledTimers
+    }
+
+    var enabledHabits: [Habit] {
+        Habit.allCases.filter { engine.state(for: $0).enabled }
+    }
+
+    var anyFeatureEnabled: Bool {
+        settings.anyFeatureEnabled
+    }
+
+    var needsOnboarding: Bool {
+        !settings.hasCompletedOnboarding
     }
 
     func timerState(_ habit: Habit) -> TimerState {
@@ -114,7 +147,6 @@ final class AppState {
 
     func subtitle(for habit: Habit) -> String {
         let timer = engine.state(for: habit)
-        guard timer.enabled else { return "Disabled" }
 
         var text: String
         switch habit {
@@ -136,6 +168,34 @@ final class AppState {
         }
 
         return timer.isRunning ? text : "Paused · \(text)"
+    }
+
+    func presentOnboardingIfNeeded() {
+        guard !didCheckLaunchOnboarding else { return }
+        didCheckLaunchOnboarding = true
+        if !settings.hasCompletedOnboarding {
+            showOnboarding()
+        }
+    }
+
+    func showOnboarding() {
+        onboarding.show(state: self)
+    }
+
+    func completeOnboarding(eye: Bool, water: Bool, pomodoro: Bool, autoClicker: Bool) {
+        AppSettings.saveFeatureSelection(
+            eye: eye,
+            water: water,
+            pomodoro: pomodoro,
+            autoClicker: autoClicker,
+            markOnboardingComplete: true,
+            defaults: defaults
+        )
+        reloadSettings()
+        if configureNotifications && settings.anyHabitEnabled {
+            notifications.requestAuthorizationIfNeeded()
+        }
+        onboarding.close()
     }
 
     func setPopoverOpen(_ open: Bool) {
@@ -161,20 +221,17 @@ final class AppState {
     }
 
     func startAllWithCustomMinutes(eye: Int, water: Int, focus: Int) {
-        let clampedEye = AppSettings.clampCustomMinutes(eye)
-        let clampedWater = AppSettings.clampCustomMinutes(water)
-        let clampedFocus = AppSettings.clampCustomMinutes(focus)
-        AppSettings.saveLastCustomMinutes(
-            eye: clampedEye,
-            water: clampedWater,
-            focus: clampedFocus,
+        let saved = AppSettings.saveLastCustomMinutes(
+            eye: eye,
+            water: water,
+            focus: focus,
             defaults: defaults
         )
         reloadSettings()
         startAll(customMinutes: [
-            .eye: Double(clampedEye),
-            .water: Double(clampedWater),
-            .pomodoro: Double(clampedFocus)
+            .eye: Double(saved.eye),
+            .water: Double(saved.water),
+            .pomodoro: Double(saved.focus)
         ])
     }
 
@@ -195,6 +252,9 @@ final class AppState {
     }
 
     func breakNow() {
+        if case .deadline = scheduleMode, engine.hasRunningTimers && !engine.isSystemPaused {
+            advanceEngineToNow()
+        }
         var copy = self.engine
         guard let event = copy.fire(.eye) else { return }
         self.engine = copy
@@ -207,11 +267,10 @@ final class AppState {
         let updated = AppSettings(defaults: defaults)
         guard updated != settings else { return }
         settings = updated
+        autoClicker.setEnabled(updated.autoClickerEnabled)
         mutate {
             $0.apply(updated.engineConfig)
-            $0.setEnabled(updated.eyeEnabled, for: .eye)
-            $0.setEnabled(updated.waterEnabled, for: .water)
-            $0.setEnabled(updated.pomodoroEnabled, for: .pomodoro)
+            applyEnabledState(to: &$0, from: updated)
         }
     }
 
@@ -233,17 +292,15 @@ final class AppState {
     func tick() {
         guard engine.hasRunningTimers && !engine.isSystemPaused else { return }
         advanceEngineToNow()
+        if case .deadline = scheduleMode,
+           engine.hasRunningTimers && !engine.isSystemPaused,
+           ticker?.isValid != true {
+            updateScheduling()
+        }
     }
 
     func invalidate() {
-        ticker?.invalidate()
-        ticker = nil
-        if let token = activityToken {
-            ProcessInfo.processInfo.endActivity(token)
-            activityToken = nil
-        }
-        scheduleMode = .stopped
-        scheduledMaxStep = 5
+        stopScheduling()
 
         let wsCenter = NSWorkspace.shared.notificationCenter
         for token in workspaceObservers {
@@ -260,26 +317,32 @@ final class AppState {
             defaultsCenter.removeObserver(defaultsObserver)
             self.defaultsObserver = nil
         }
+
+        autoClicker.invalidate()
+        onboarding.close()
     }
 
-    private func applyEnabledState() {
-        mutate {
-            $0.setEnabled(settings.eyeEnabled, for: .eye)
-            $0.setEnabled(settings.waterEnabled, for: .water)
-            $0.setEnabled(settings.pomodoroEnabled, for: .pomodoro)
+    private func applyEnabledState(to engine: inout HabitEngine, from settings: AppSettings) {
+        engine.setEnabled(settings.eyeEnabled, for: .eye)
+        engine.setEnabled(settings.waterEnabled, for: .water)
+        engine.setEnabled(settings.pomodoroEnabled, for: .pomodoro)
+    }
+
+    private func stopScheduling() {
+        ticker?.invalidate()
+        ticker = nil
+        scheduledDeadlineDate = nil
+        if let token = activityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            activityToken = nil
         }
+        scheduleMode = .stopped
+        scheduledMaxStep = 5
     }
 
     private func updateScheduling() {
         guard engine.hasRunningTimers && !engine.isSystemPaused else {
-            ticker?.invalidate()
-            ticker = nil
-            if let token = activityToken {
-                ProcessInfo.processInfo.endActivity(token)
-                activityToken = nil
-            }
-            scheduleMode = .stopped
-            scheduledMaxStep = 5
+            stopScheduling()
             return
         }
 
@@ -293,6 +356,7 @@ final class AppState {
         if isPopoverOpen || settings.showCountdown {
             let desired: ScheduleMode = .periodic(interval: 1, tolerance: 0.25)
             scheduledMaxStep = 5
+            scheduledDeadlineDate = nil
             if scheduleMode != desired || ticker == nil {
                 ticker?.invalidate()
                 let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -304,20 +368,32 @@ final class AppState {
                 RunLoop.main.add(timer, forMode: .common)
                 ticker = timer
                 scheduleMode = desired
+                scheduledTimerGeneration += 1
             }
         } else {
             let delay = max(0.05, engine.nextEventInterval ?? 1)
+            let targetDate = now().addingTimeInterval(delay)
+            let tolerance = min(2.0, max(0.05, delay * 0.02))
+            scheduledMaxStep = delay + max(5, tolerance + 2)
+            if case .deadline = scheduleMode,
+               ticker?.isValid == true,
+               let existing = scheduledDeadlineDate,
+               abs(existing.timeIntervalSince(targetDate)) < 0.05 {
+                scheduleMode = .deadline(delay)
+                return
+            }
             ticker?.invalidate()
             let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
                 Self.onMain {
                     self?.tick()
                 }
             }
-            timer.tolerance = min(0.5, delay * 0.02)
+            timer.tolerance = tolerance
             RunLoop.main.add(timer, forMode: .common)
             ticker = timer
+            scheduledDeadlineDate = targetDate
             scheduleMode = .deadline(delay)
-            scheduledMaxStep = delay + 5
+            scheduledTimerGeneration += 1
         }
     }
 
@@ -396,6 +472,7 @@ final class AppState {
     }
 
     private func handleSystemPause() {
+        autoClicker.stop()
         mutate { $0.pauseForSystem(now: now()) }
     }
 
@@ -437,6 +514,12 @@ final class AppState {
             newCountdown = settings.showCountdown
                 ? CountdownFormatter.string(from: timerState(habit).remaining)
                 : nil
+        } else if settings.autoClickerEnabled && autoClicker.isRunning {
+            newSymbol = AppSymbol.autoClicker
+            newCountdown = settings.showCountdown ? "\(autoClicker.actionCount)" : nil
+        } else if settings.autoClickerEnabled && !anyEnabled {
+            newSymbol = AppSymbol.autoClicker
+            newCountdown = nil
         } else {
             newSymbol = AppSymbol.idle
             newCountdown = nil
@@ -454,7 +537,7 @@ final class AppState {
         let sound = settings.notificationSound
         switch event {
         case .eyeDue:
-            notifications.notify(
+            sendNotification(
                 title: "Eye break",
                 body: "Look 20 feet away for 20 seconds.",
                 sound: sound
@@ -464,7 +547,7 @@ final class AppState {
             }
 
         case .waterDue:
-            notifications.notify(
+            sendNotification(
                 title: "Sip some water",
                 body: "Take a moment and drink some water.",
                 sound: sound
@@ -479,7 +562,7 @@ final class AppState {
                         : "\(count) focus sessions done."
                     let longMinutes = Int(settings.longBreakMinutes)
                     let longMinuteWord = longMinutes == 1 ? "minute" : "minutes"
-                    notifications.notify(
+                    sendNotification(
                         title: "Long break",
                         body: settings.autoStartNextPhase
                             ? "\(sessionPhrase) Rest for \(longMinutes) \(longMinuteWord)."
@@ -487,7 +570,7 @@ final class AppState {
                         sound: sound
                     )
                 } else {
-                    notifications.notify(
+                    sendNotification(
                         title: "Focus complete",
                         body: settings.autoStartNextPhase
                             ? "Take a \(Int(settings.shortBreakMinutes)) minute break."
@@ -496,7 +579,7 @@ final class AppState {
                     )
                 }
             } else {
-                notifications.notify(
+                sendNotification(
                     title: "Break over",
                     body: settings.autoStartNextPhase
                         ? "Focus starts now."
@@ -505,6 +588,11 @@ final class AppState {
                 )
             }
         }
+    }
+
+    private func sendNotification(title: String, body: String, sound: Bool) {
+        guard configureNotifications else { return }
+        notifications.notify(title: title, body: body, sound: sound)
     }
 
     private func mutate(_ change: (inout HabitEngine) -> Void) {

@@ -16,13 +16,17 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     private var activeBannerItems: [BannerItem] = []
     private var lastBannerSoundAt: Date?
 
+    private var supportsUserNotifications: Bool {
+        Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app"
+    }
+
     func configure() {
-        guard Bundle.main.bundleIdentifier != nil else { return }
+        guard supportsUserNotifications else { return }
         UNUserNotificationCenter.current().delegate = self
     }
 
     func requestAuthorizationIfNeeded() {
-        guard Bundle.main.bundleIdentifier != nil else { return }
+        guard supportsUserNotifications else { return }
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: "didRequestNotifications") else { return }
         Task {
@@ -35,7 +39,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func notify(title: String, body: String, sound: Bool) {
-        guard Bundle.main.bundleIdentifier != nil else {
+        guard supportsUserNotifications else {
             showBanner(title: title, body: body, sound: sound)
             return
         }
@@ -131,10 +135,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func positionBanner(_ panel: NSPanel) {
-        if let screen = activeScreen() {
+        if let screen = NSScreen.active {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(
-                NSPoint(x: frame.maxX - panel.frame.width - 16, y: frame.minY + 16)
+                NSPoint(x: frame.maxX - panel.frame.width - 16, y: frame.maxY - panel.frame.height - 16)
             )
         }
     }
@@ -148,11 +152,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         panel.contentView = nil
         panel.orderOut(nil)
         panel.close()
-    }
-
-    private func activeScreen() -> NSScreen? {
-        let location = NSEvent.mouseLocation
-        return NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main
     }
 }
 

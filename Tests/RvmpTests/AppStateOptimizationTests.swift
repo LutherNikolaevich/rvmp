@@ -7,14 +7,8 @@ import XCTest
 
 @MainActor
 final class AppStateOptimizationTests: XCTestCase {
-    private func makeDefaults() -> (defaults: UserDefaults, suiteName: String) {
-        let suiteName = "com.mcvoid.rvmp.tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        return (defaults, suiteName)
-    }
-
     func testAppSettingsInitAndReloadPostZeroDidChangeNotifications() {
-        let (defaults, suiteName) = makeDefaults()
+        let (defaults, suiteName) = makeTestDefaults()
         let center = NotificationCenter()
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -48,7 +42,7 @@ final class AppStateOptimizationTests: XCTestCase {
     }
 
     func testActivityTokenAndSchedulingModesFollowTimerAndPopoverLifecycle() {
-        let (defaults, suiteName) = makeDefaults()
+        let (defaults, suiteName) = makeTestDefaults()
         defaults.set(false, forKey: AppSettings.Key.showCountdown)
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -102,7 +96,7 @@ final class AppStateOptimizationTests: XCTestCase {
     }
 
     func testDeadlineModeAdvancesFullIntervalAndFiresDueEvent() {
-        let (defaults, suiteName) = makeDefaults()
+        let (defaults, suiteName) = makeTestDefaults()
         defaults.set(false, forKey: AppSettings.Key.showCountdown)
         defaults.set(1.0, forKey: AppSettings.Key.eyeMinutes)
         defaults.set(45.0, forKey: AppSettings.Key.waterMinutes)
@@ -130,7 +124,7 @@ final class AppStateOptimizationTests: XCTestCase {
     }
 
     func testScreenLockAndUnlockNotificationsPauseAndResumeTimers() {
-        let (defaults, suiteName) = makeDefaults()
+        let (defaults, suiteName) = makeTestDefaults()
         let distributed = NotificationCenter()
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -164,7 +158,7 @@ final class AppStateOptimizationTests: XCTestCase {
     }
 
     func testNoOpTicksAndUnchangedMenuBarStateDoNotTriggerObservation() {
-        let (defaults, suiteName) = makeDefaults()
+        let (defaults, suiteName) = makeTestDefaults()
         defaults.set(false, forKey: AppSettings.Key.showCountdown)
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -205,5 +199,93 @@ final class AppStateOptimizationTests: XCTestCase {
         now = now.addingTimeInterval(1)
         state.tick()
         XCTAssertFalse(invalidatedWhileRunningHidden.withLock { $0 })
+    }
+
+    func testRedundantReloadAndPopoverCloseDoNotChurnDeadlineTimer() {
+        let (defaults, suiteName) = makeTestDefaults()
+        defaults.set(false, forKey: AppSettings.Key.showCountdown)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let state = AppState(
+            defaults: defaults,
+            defaultsCenter: NotificationCenter(),
+            distributedCenter: NotificationCenter(),
+            observeWorkspace: false,
+            configureNotifications: false,
+            now: { now }
+        )
+        defer { state.invalidate() }
+
+        state.startAll()
+        let generationAfterStart = state.scheduledTimerGeneration
+
+        state.reloadSettings()
+        XCTAssertEqual(state.scheduledTimerGeneration, generationAfterStart)
+
+        state.setPopoverOpen(false)
+        XCTAssertEqual(state.scheduledTimerGeneration, generationAfterStart)
+    }
+
+    func testBreakNowInDeadlineModeAdvancesOtherTimersBeforeResettingEye() {
+        let (defaults, suiteName) = makeTestDefaults()
+        defaults.set(false, forKey: AppSettings.Key.showCountdown)
+        defaults.set(20.0, forKey: AppSettings.Key.eyeMinutes)
+        defaults.set(45.0, forKey: AppSettings.Key.waterMinutes)
+        defaults.set(25.0, forKey: AppSettings.Key.focusMinutes)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var now = Date(timeIntervalSince1970: 1_000_000)
+        let state = AppState(
+            defaults: defaults,
+            defaultsCenter: NotificationCenter(),
+            distributedCenter: NotificationCenter(),
+            observeWorkspace: false,
+            configureNotifications: false,
+            now: { now }
+        )
+        defer { state.invalidate() }
+
+        state.startAll()
+        now = now.addingTimeInterval(300)
+        state.breakNow()
+
+        XCTAssertEqual(state.timerState(.eye).remaining, 20 * 60, accuracy: 0.01)
+        XCTAssertEqual(state.timerState(.water).remaining, 40 * 60, accuracy: 0.01)
+        XCTAssertEqual(state.timerState(.pomodoro).remaining, 20 * 60, accuracy: 0.01)
+    }
+
+    func testEarlyNoOpTickReSchedulesDeadlineWithoutDroppingFutureDue() {
+        let (defaults, suiteName) = makeTestDefaults()
+        defaults.set(false, forKey: AppSettings.Key.showCountdown)
+        defaults.set(1.0, forKey: AppSettings.Key.eyeMinutes)
+        defaults.set(45.0, forKey: AppSettings.Key.waterMinutes)
+        defaults.set(25.0, forKey: AppSettings.Key.focusMinutes)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var now = Date(timeIntervalSince1970: 1_000_000)
+        let state = AppState(
+            defaults: defaults,
+            defaultsCenter: NotificationCenter(),
+            distributedCenter: NotificationCenter(),
+            observeWorkspace: false,
+            configureNotifications: false,
+            now: { now }
+        )
+        defer { state.invalidate() }
+
+        state.startAll()
+        state.tick()
+
+        if case .deadline(let delay) = state.scheduleMode {
+            XCTAssertEqual(delay, 60, accuracy: 0.01)
+        } else {
+            XCTFail("Expected deadline schedule to remain active after no-op tick")
+        }
+
+        now = now.addingTimeInterval(60)
+        state.tick()
+        XCTAssertEqual(state.timerState(.eye).remaining, 60, accuracy: 0.01)
+        XCTAssertEqual(state.timerState(.water).remaining, 44 * 60, accuracy: 0.01)
     }
 }

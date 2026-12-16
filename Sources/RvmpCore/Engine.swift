@@ -215,18 +215,9 @@ public struct HabitEngine: Sendable {
 
     @discardableResult
     public mutating func fire(_ habit: Habit) -> HabitEvent? {
-        switch habit {
-        case .eye:
-            guard eye.enabled else { return nil }
-            eye.remaining = eye.interval
-            return .eyeDue
-        case .water:
-            guard water.enabled else { return nil }
-            water.remaining = water.interval
-            return .waterDue
-        case .pomodoro:
-            return nil
-        }
+        guard habit == .eye, eye.enabled else { return nil }
+        eye.remaining = eye.interval
+        return .eyeDue
     }
 
     public mutating func pauseForSystem(now: Date? = nil) {

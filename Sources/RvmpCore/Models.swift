@@ -6,6 +6,15 @@ public enum Habit: String, CaseIterable, Codable, Sendable {
     case pomodoro
 }
 
+public enum AppFeature: String, CaseIterable, Codable, Identifiable, Sendable {
+    case eye
+    case water
+    case pomodoro
+    case autoClicker
+
+    public var id: String { rawValue }
+}
+
 public enum MenuBarDisplayMode: String, CaseIterable, Codable, Sendable {
     case nextDue
     case eye
@@ -54,11 +63,6 @@ public struct TimerState: Equatable, Sendable {
         self.isRunning = isRunning
         self.interval = interval
         self.remaining = remaining ?? interval
-    }
-
-    public var progress: Double {
-        guard interval > 0 else { return 0 }
-        return min(max(1 - remaining / interval, 0), 1)
     }
 }
 

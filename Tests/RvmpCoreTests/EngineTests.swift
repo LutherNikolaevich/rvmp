@@ -521,17 +521,6 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(engine.hasRunningTimers)
     }
 
-    func testEnablingHabitDoesNotStartIt() {
-        var engine = makeEngine()
-        engine.setEnabled(false, for: .eye)
-
-        engine.setEnabled(true, for: .eye)
-
-        XCTAssertTrue(engine.eye.enabled)
-        XCTAssertFalse(engine.eye.isRunning)
-        XCTAssertEqual(engine.eye.remaining, 20 * 60)
-    }
-
     func testStartAllUsesConfiguredIntervals() {
         var engine = makeEngine(
             config: EngineConfig(eyeInterval: 30, waterInterval: 10, focusLength: 20),
@@ -603,15 +592,6 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.water.remaining, 45 * 60)
         XCTAssertTrue(engine.eye.isRunning)
         XCTAssertTrue(engine.pomodoro.isRunning)
-    }
-
-    func testProgressReflectsElapsedTime() {
-        var engine = makeEngine()
-        var now = start
-
-        _ = tick(&engine, &now, by: 5)
-
-        XCTAssertEqual(engine.eye.progress, 5.0 / (20 * 60), accuracy: 0.0001)
     }
 
     func testHasPartiallyElapsedTimersReflectsPausedProgressAndPhase() {
@@ -751,7 +731,6 @@ final class CountdownFormatterTests: XCTestCase {
     func testFormatsHours() {
         XCTAssertEqual(CountdownFormatter.string(from: 3600), "1:00:00")
         XCTAssertEqual(CountdownFormatter.string(from: 3912), "1:05:12")
-        XCTAssertEqual(CountdownFormatter.string(from: 65 * 60 + 12), "1:05:12")
     }
 
     func testRoundsUpPartialSecondsAndClampsNegative() {

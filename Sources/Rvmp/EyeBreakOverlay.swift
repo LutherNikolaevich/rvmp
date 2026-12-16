@@ -13,7 +13,7 @@ final class EyeBreakOverlayController {
 
     func show(duration: TimeInterval) {
         closeImmediately()
-        guard let screen = activeScreen() else { return }
+        guard let screen = NSScreen.active else { return }
         previousApp = NSWorkspace.shared.frontmostApplication
 
         let window = BreakOverlayWindow(
@@ -30,9 +30,7 @@ final class EyeBreakOverlayController {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.setFrame(screen.frame, display: true)
         window.contentView = NSHostingView(
-            rootView: EyeBreakView(duration: duration) { [weak self] in
-                self?.dismiss()
-            }
+            rootView: EyeBreakView(duration: duration)
         )
         window.alphaValue = 0
         window.makeKeyAndOrderFront(nil)
@@ -122,10 +120,12 @@ final class EyeBreakOverlayController {
         }
         monitor = nil
     }
+}
 
-    private func activeScreen() -> NSScreen? {
+extension NSScreen {
+    static var active: NSScreen? {
         let location = NSEvent.mouseLocation
-        return NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main
+        return screens.first { $0.frame.contains(location) } ?? main
     }
 }
 
@@ -136,15 +136,13 @@ final class BreakOverlayWindow: NSWindow {
 
 struct EyeBreakView: View {
     let duration: TimeInterval
-    let onDismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ringProgress: Double = 1.0
     @State private var remainingSeconds: Int
 
-    init(duration: TimeInterval, onDismiss: @escaping () -> Void) {
+    init(duration: TimeInterval) {
         self.duration = duration
-        self.onDismiss = onDismiss
         _remainingSeconds = State(initialValue: max(0, Int(duration.rounded(.up))))
     }
 
@@ -183,10 +181,6 @@ struct EyeBreakView: View {
             .foregroundStyle(.white)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            onDismiss()
-        }
         .task {
             let start = Date()
             if !reduceMotion && duration > 0 {
