@@ -1,0 +1,37 @@
+#compdef rvmp
+
+local -a commands
+commands=(
+  'start:start the background daemon'
+  'status:print the current countdown line'
+  'pause:freeze all running timers'
+  'resume:resume paused timers'
+  'snooze:push enabled timers back by minutes'
+  'stop:exit the daemon and remove its pid file and socket'
+  'restart:stop and relaunch the daemon, or start it if not running'
+  'help:show this help'
+)
+
+_arguments -s \
+  '-h[show this help]' \
+  '-s[start the background daemon]' \
+  '-i[print the current countdown line]' \
+  '-p[freeze all running timers]' \
+  '-u[resume paused timers]' \
+  '-x[exit the daemon]' \
+  '-r[stop and relaunch the daemon]' \
+  '-z[push enabled timers back by minutes]:minutes:' \
+  '1:command:->command' \
+  '*::argument:->args'
+
+case $state in
+  command)
+    _describe -t commands 'rvmp command' commands
+    ;;
+  args)
+    case $words[1] in
+      snooze) _message 'minutes (1-1440, default 10)' ;;
+      start) _values 'start flag' '--foreground' '--daemon' ;;
+    esac
+    ;;
+esac
