@@ -333,6 +333,8 @@ func printHelp() {
         helpRow("  snooze, -z [minutes]", "push enabled timers back (1-1440, default 10)"),
         helpRow("  restart, -r", "stop and relaunch the daemon, starting it if needed"),
         helpRow("  stop, -x", "stop the daemon and remove its pid file and socket"),
+        helpRow("  enable", "start rvmp automatically at login"),
+        helpRow("  disable", "stop auto-launch at login and remove its agent"),
         "",
         "options:",
         helpRow("  -h, --help", "show this help"),
@@ -344,9 +346,11 @@ func printHelp() {
         helpRow("  rvmp snooze 20", "push every timer back 20 minutes"),
         helpRow("  rvmp -p", "pause all timers (rvmp -u resumes them)"),
         helpRow("  rvmp -r", "reload the config and restart the daemon"),
+        helpRow("  rvmp enable", "start rvmp automatically when you log in"),
         "",
         helpRow("config", "~/.config/rvmp/config.json (created on first run)", width: 8),
         helpRow("log", "~/Library/Logs/rvmp.log (daemon output)", width: 8),
+        helpRow("agent", "~/Library/LaunchAgents/com.mcvoid.rvmp.plist", width: 8),
         "",
         "Timers pause while the screen is locked or asleep and resume on wake.",
     ]
@@ -437,6 +441,18 @@ case "restart":
         exit(2)
     }
     restart()
+case "enable":
+    guard arguments.count == 1 else {
+        printUsage()
+        exit(2)
+    }
+    enableLaunchAtLogin()
+case "disable":
+    guard arguments.count == 1 else {
+        printUsage()
+        exit(2)
+    }
+    disableLaunchAtLogin()
 case "snooze":
     let rest = Array(arguments.dropFirst())
     guard rest.count <= 1 else {

@@ -34,6 +34,8 @@ rvmp resume                 # resume paused timers
 rvmp snooze [minutes]       # push enabled timers back by minutes (1–1440, default 10)
 rvmp stop                   # exit the daemon and remove its pid file and socket
 rvmp restart                # stop and relaunch the daemon, or start it if not running
+rvmp enable                 # start rvmp automatically at login
+rvmp disable                # stop auto-launch at login and remove its LaunchAgent
 ```
 
 The same commands accept short flags:
@@ -92,6 +94,7 @@ Changes take effect the next time the daemon starts.
 - Pid file: `~/Library/Application Support/rvmp/rvmp.pid`
 - Control socket: `~/Library/Application Support/rvmp/control.sock`
 - Log: `~/Library/Logs/rvmp.log`
+- LaunchAgent: `~/Library/LaunchAgents/com.mcvoid.rvmp.plist` (when enabled with `rvmp enable`)
 
 Notifications are shown with `/usr/bin/osascript -e 'display notification "BODY" with title "TITLE"'` in a detached process so the timer loop is never blocked. There is no app bundle; macOS attributes the notification to Script Editor, and the first notification may require allowing notifications from osascript. When `notificationSound` is true, `rvmp` also prints the terminal bell.
 
@@ -99,25 +102,29 @@ When the screen locks or the machine sleeps, running timers pause automatically.
 
 ## Launch at login
 
-Install the binary, then create a LaunchAgent from the template in `scripts/com.mcvoid.rvmp.plist`:
+Install the binary, then enable the LaunchAgent with the installed executable:
 
 ```sh
-mkdir -p ~/Library/LaunchAgents ~/Library/Logs
-sed -e "s|__BIN_PATH__|$HOME/.local/bin/rvmp|g" -e "s|\$HOME|$HOME|g" scripts/com.mcvoid.rvmp.plist > ~/Library/LaunchAgents/com.mcvoid.rvmp.plist
-launchctl load ~/Library/LaunchAgents/com.mcvoid.rvmp.plist
+make install
+~/.local/bin/rvmp enable
 ```
 
-Unload it with:
+This writes `~/Library/LaunchAgents/com.mcvoid.rvmp.plist` for the label `com.mcvoid.rvmp`, using the absolute path of the running `rvmp` executable, and loads it into your `gui/<uid>` launchd domain with `launchctl bootstrap`. The agent runs that executable with `start --foreground --daemon`, with `RunAtLoad` enabled, `KeepAlive` disabled, and stdout/stderr appended to `~/Library/Logs/rvmp.log`. Because `RunAtLoad` is enabled, launchd starts `rvmp` immediately unless a daemon is already running, and starts it again at each login.
+
+Running `rvmp enable` again is safe. If the agent is already loaded with the current plist, it reports `rvmp auto-launch is already enabled` without restarting `rvmp`. If the executable path or plist changed, it updates the plist and reloads the agent.
+
+Disable auto-launch and remove the plist with:
 
 ```sh
-launchctl unload ~/Library/LaunchAgents/com.mcvoid.rvmp.plist
-rm ~/Library/LaunchAgents/com.mcvoid.rvmp.plist
+~/.local/bin/rvmp disable
 ```
 
-The agent runs `__BIN_PATH__ start --foreground --daemon` with `RunAtLoad` enabled, `KeepAlive` disabled, and stdout/stderr appended to `~/Library/Logs/rvmp.log`.
+`rvmp disable` unloads the agent if needed and removes the plist, and is safe to run repeatedly. Unloading a loaded agent can stop a daemon that the agent started, but it does not stop a daemon started manually.
+
+The source template in `scripts/com.mcvoid.rvmp.plist` shows the generated configuration.
 
 ## Architecture
 
-- `Sources/RvmpCore/` — pure Foundation logic with no AppKit or SwiftUI. `Models.swift` holds habits, events, timer state, configuration, and countdown formatting. `Engine.swift` is a value-type state machine that receives absolute dates through `tick(now:)` and returns due events.
-- `Sources/rvmp/` — the command-line shell: `Config.swift` loads and saves JSON settings, `Session.swift` owns the engine and 1 second timer loop plus system pause/resume observers, `ControlServer.swift` serves the Unix socket protocol, `Notifier.swift` sends osascript notifications, and `main.swift` handles commands and daemonizing.
+- `Sources/RvmpCore/` — pure Foundation logic with no AppKit or SwiftUI. `Models.swift` holds habits, events, timer state, configuration, and countdown formatting. `Engine.swift` is a value-type state machine that receives absolute dates through `tick(now:)` and returns due events. `LaunchAgentPlist.swift` builds the login LaunchAgent plist.
+- `Sources/rvmp/` — the command-line shell: `Config.swift` loads and saves JSON settings, `Session.swift` owns the engine and 1 second timer loop plus system pause/resume observers, `ControlServer.swift` serves the Unix socket protocol, `Notifier.swift` sends osascript notifications, `LaunchAgent.swift` manages the launchd agent, and `main.swift` handles commands and daemonizing.
 - `Tests/RvmpCoreTests/` — XCTest coverage for the engine and symbols.

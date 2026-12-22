@@ -9,6 +9,8 @@ commands=(
   'snooze:push enabled timers back by minutes'
   'stop:exit the daemon and remove its pid file and socket'
   'restart:stop and relaunch the daemon, or start it if not running'
+  'enable:start rvmp automatically at login'
+  'disable:stop auto-launch at login and remove its agent'
   'help:show this help'
 )
 
