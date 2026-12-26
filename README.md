@@ -98,7 +98,7 @@ Changes take effect the next time the daemon starts.
 
 Notifications are shown with `/usr/bin/osascript -e 'display notification "BODY" with title "TITLE"'` in a detached process so the timer loop is never blocked. There is no app bundle; macOS attributes the notification to Script Editor, and the first notification may require allowing notifications from osascript. When `notificationSound` is true, `rvmp` also prints the terminal bell.
 
-When the screen locks or the machine sleeps, running timers pause automatically. On unlock or wake, only the timers that were running resume, without counting the paused time.
+When the screen locks or the machine sleeps, running timers pause automatically. On unlock or wake, only the timers that were running resume, without counting the paused time. If the machine was asleep for more than 30 minutes, those timers reset to their full intervals before resuming.
 
 ## Launch at login
 
