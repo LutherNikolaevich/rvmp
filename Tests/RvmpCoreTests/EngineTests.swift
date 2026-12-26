@@ -178,13 +178,44 @@ final class EngineTests: XCTestCase {
         engine.pauseForSystem(now: now)
         let remaining = engine.eye.remaining
 
-        now = now.addingTimeInterval(3600)
+        now = now.addingTimeInterval(20 * 60)
         engine.resumeAfterSystem(now: now)
 
         XCTAssertEqual(engine.eye.remaining, remaining)
 
         _ = tick(&engine, &now, by: 1)
         XCTAssertEqual(engine.eye.remaining, remaining - 1)
+    }
+
+    func testSystemResumeResetsTimersAfterMoreThanThirtyMinutesAsleep() {
+        var engine = makeEngine(
+            config: EngineConfig(eyeInterval: 20 * 60, waterInterval: 45 * 60)
+        )
+        var now = start
+        _ = tick(&engine, &now, by: 5)
+        engine.pause(.water)
+        engine.pauseForSystem(now: now)
+
+        now = now.addingTimeInterval(30 * 60 + 1)
+        engine.resumeAfterSystem(now: now)
+
+        XCTAssertTrue(engine.eye.isRunning)
+        XCTAssertEqual(engine.eye.remaining, 20 * 60)
+        XCTAssertFalse(engine.water.isRunning)
+        XCTAssertEqual(engine.water.remaining, 45 * 60 - 5)
+    }
+
+    func testSystemResumeDoesNotResetAtExactlyThirtyMinutesAsleep() {
+        var engine = makeEngine()
+        var now = start
+        _ = tick(&engine, &now, by: 5)
+        engine.pauseForSystem(now: now)
+        let remaining = engine.eye.remaining
+
+        now = now.addingTimeInterval(30 * 60)
+        engine.resumeAfterSystem(now: now)
+
+        XCTAssertEqual(engine.eye.remaining, remaining)
     }
 
     func testNestedSystemPauseKeepsOriginalSet() {

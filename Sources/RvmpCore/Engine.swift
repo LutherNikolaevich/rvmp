@@ -6,8 +6,11 @@ public struct HabitEngine: Sendable {
     public private(set) var water: TimerState
     public private(set) var isSystemPaused: Bool
 
+    public static let sleepResetThreshold: TimeInterval = 30 * 60
+
     private var lastTick: Date
     private var systemPausedHabits: Set<Habit>
+    private var systemPausedAt: Date?
 
     public init(
         config: EngineConfig = EngineConfig(),
@@ -136,6 +139,7 @@ public struct HabitEngine: Sendable {
 
         isSystemPaused = false
         systemPausedHabits = []
+        systemPausedAt = nil
     }
 
     public mutating func startAll(customMinutes: [Habit: TimeInterval] = [:]) {
@@ -194,6 +198,7 @@ public struct HabitEngine: Sendable {
         guard !isSystemPaused else { return }
         if let now {
             lastTick = now
+            systemPausedAt = now
         }
         systemPausedHabits = Set(
             Habit.allCases.filter { state(for: $0).enabled && state(for: $0).isRunning }
@@ -209,10 +214,22 @@ public struct HabitEngine: Sendable {
         if let now {
             lastTick = now
         }
+        let resetTimers: Bool
+        if let now, let pausedAt = systemPausedAt {
+            resetTimers = now.timeIntervalSince(pausedAt) > Self.sleepResetThreshold
+        } else {
+            resetTimers = false
+        }
         let habits = systemPausedHabits
         systemPausedHabits = []
+        systemPausedAt = nil
         isSystemPaused = false
         for habit in habits {
+            if resetTimers {
+                update(habit) { timer in
+                    timer.remaining = timer.interval
+                }
+            }
             resume(habit)
         }
     }
